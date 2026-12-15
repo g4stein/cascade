@@ -1,4 +1,4 @@
-import {escapeHtml, fmtMs, fmtNumber, fmtPercent} from '../ui/format.mjs'
+import {escapeHtml, fmtMs, fmtNumber, fmtPercent, plural} from '../ui/format.mjs'
 import {policyMeta} from '../lab/policies.mjs'
 import {renderTimeline} from '../ui/timeline.mjs'
 import {renderScene} from '../ui/scene.mjs'
@@ -24,9 +24,9 @@ function metricsStrip(candidate) {
   const m = candidate.verdict.metrics
   return `<div class="incident-metrics">
     <div><span>VERDICT</span><strong class="${candidate.verdict.status}">${escapeHtml(candidate.verdict.status.toUpperCase())}</strong></div>
-    <div><span>CHARGES</span><strong>${fmtNumber(m.committedCharges)}</strong><small>${m.duplicateCharges ? `${m.duplicateCharges} duplicate` : 'no duplicate'}</small></div>
-    <div><span>TICKETS</span><strong>${fmtNumber(m.confirmedTickets)}</strong><small>${fmtNumber(m.successfulOrders)} orders</small></div>
-    <div><span>PROVIDER CALLS</span><strong>${fmtNumber(m.providerCalls)}</strong><small>${fmtNumber(m.retryCount)} retries</small></div>
+    <div><span>CHARGES</span><strong>${fmtNumber(m.committedCharges)}</strong><small>${m.duplicateCharges ? plural(m.duplicateCharges, 'duplicate') : 'no duplicates'}</small></div>
+    <div><span>TICKETS</span><strong>${fmtNumber(m.confirmedTickets)}</strong><small>${plural(m.successfulOrders, 'order')}</small></div>
+    <div><span>PROVIDER CALLS</span><strong>${fmtNumber(m.providerCalls)}</strong><small>${plural(m.retryCount, 'retry', 'retries')}</small></div>
     <div><span>VIRTUAL P95</span><strong>${fmtMs(m.virtualP95Ms)}</strong><small>${fmtPercent(m.completionRate)} completion</small></div>
   </div>`
 }

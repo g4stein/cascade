@@ -1,5 +1,5 @@
 import {simulate} from '../simulation/kernel.mjs'
-import {digest} from '../simulation/trace.mjs'
+import {executionDigest} from '../simulation/trace.mjs'
 import {verify} from '../verifier/verdict.mjs'
 
 export async function counterexample(run, verdict, reductionBudget = 6) {
@@ -47,5 +47,5 @@ export async function counterexample(run, verdict, reductionBudget = 6) {
     relatedEventIds: related.map(e => e.eventId),
     causalChain: [...causal].sort((a, b) => eventIndex.get(a) - eventIndex.get(b)),
     reduction: {trials, originalOrders: run.scenario.orders.length, replayOrders: reduced.scenario.orders.length},
-    replay: {scenario: reduced.scenario, policy: reduced.policy, digest: await digest(reduced)}}
+    replay: {scenario: reduced.scenario, policy: reduced.policy, digest: await executionDigest(reduced)}}
 }

@@ -1,10 +1,15 @@
-import {escapeHtml, fmtMs, fmtNumber, fmtPercent, shortDigest} from '../ui/format.mjs'
+import {escapeHtml, fmtMs, fmtNumber, fmtPercent, plural, formatRankingScore} from '../ui/format.mjs'
 import {policyMeta} from '../lab/policies.mjs'
+import {evidenceFilename, replayCommand} from '../../lab/evidence-file.mjs'
 
-export function reproductionCommand(evidence, challengeSeed = evidence.challengeSeed ?? 73) {
+export function presetCommand(evidence, challengeSeed = evidence.challengeSeed ?? 73) {
   const base = `node lab/demo.mjs --scenario ${evidence.scenario.id} --seed ${evidence.scenario.seed}`
   if (!evidence.challenges.length) return base
   return `${base} --holdout-seed ${challengeSeed}`
+}
+
+export function reproductionCommand(evidence) {
+  return replayCommand(evidenceFilename(evidence))
 }
 
 function candidateBlock(candidate) {
@@ -14,6 +19,7 @@ function candidateBlock(candidate) {
     <header><span class="policy-code">${meta.code}</span><div><h3>${escapeHtml(meta.name)}</h3><p class="mono">${candidate.policyId}</p></div>
       <span class="evidence-status">${escapeHtml(candidate.verdict.status.toUpperCase())}</span></header>
     <div class="digest-row"><span>TRACE DIGEST</span><code>${escapeHtml(candidate.digest)}</code></div>
+    ${candidate.taskDigest ? `<div class="digest-row"><span>SCHEDULER EVIDENCE DIGEST</span><code>${escapeHtml(candidate.taskDigest)}</code></div>` : ''}
     <div class="evidence-metrics">
       <div><span>CHARGES</span><strong>${m.committedCharges}</strong></div>
       <div><span>DUPLICATES</span><strong class="${m.duplicateCharges ? 'fail' : ''}">${m.duplicateCharges}</strong></div>
@@ -34,7 +40,9 @@ function candidateBlock(candidate) {
 export function renderEvidence({evidence, selectedPolicy, importStatus, challengeSeed = 73}) {
   const candidate = evidence.candidates.find(c => c.policyId === selectedPolicy) ?? evidence.candidates[0]
   const scenario = evidence.scenario
-  const command = reproductionCommand(evidence, challengeSeed)
+  const command = reproductionCommand(evidence)
+  const preset = presetCommand(evidence, challengeSeed)
+  const filename = evidenceFilename(evidence)
   return `<section class="evidence-view view-enter">
     <div class="view-heading">
       <div><span class="eyebrow">04 / EVIDENCE WORKSPACE</span><h1>Receipts for the receipts.</h1>
@@ -49,7 +57,7 @@ export function renderEvidence({evidence, selectedPolicy, importStatus, challeng
     <div class="evidence-topline">
       <div><span>EXPERIMENT</span><strong>${escapeHtml(scenario.id)}</strong><small>${escapeHtml(scenario.description)}</small></div>
       <div><span>SCHEMA</span><strong>${evidence.schemaVersion}</strong><small>engine ${evidence.engineVersion}</small></div>
-      <div><span>SEED</span><strong class="mono">${scenario.seed}</strong><small>${evidence.challenges.length} challenge(s)${evidence.challengeSeed === null ? '' : ` · seed ${evidence.challengeSeed}`}</small></div>
+      <div><span>SEED</span><strong class="mono">${scenario.seed}</strong><small>${plural(evidence.challenges.length, 'challenge')}${evidence.challengeSeed === null ? '' : ` · seed ${evidence.challengeSeed}`}</small></div>
       <div><span>OUTCOME</span><strong class="${evidence.outcome === 'NO_ACCEPTABLE_REPAIR' ? 'fail' : ''}">${escapeHtml(evidence.outcome.replaceAll('_', ' '))}</strong><small>${escapeHtml(evidence.leaders.join(' / ') || 'none')}</small></div>
     </div>
     <div class="evidence-grid">
@@ -83,12 +91,18 @@ export function renderEvidence({evidence, selectedPolicy, importStatus, challeng
       </div>
       <aside class="evidence-side">
         <section class="evidence-section">
-          <div class="section-heading"><span>REPRODUCE</span><small>Local · no credentials</small></div>
+          <div class="section-heading"><span>REPLAY THIS EXACT EXPERIMENT</span><small>Local · no credentials</small></div>
+          <p class="fine-print">Download the evidence, place <code>${escapeHtml(filename)}</code> in this repository directory or provide its quoted path, then run:</p>
           <pre class="command-block">${escapeHtml(command)}</pre>
-          <p class="fine-print">Replay recomputes the experiment and compares canonical evidence. It rejects imported verdicts that differ from actual execution.</p>
+          <p class="fine-print">The replay recomputes the complete scenario, policies, challenge inputs, events, digests, verdicts and ranking. It rejects any mismatch.</p>
+          <div class="preset-reproduction">
+            <span>RUN A NEW PRESET — NOT EXACT</span>
+            <pre class="command-block muted-command">${escapeHtml(preset)}</pre>
+            <p class="fine-print">This convenience command uses preset defaults and cannot reproduce custom confirmation, timeout, lookup latency, fault toggles or challenge count.</p>
+          </div>
         </section>
         <section class="evidence-section">
-          <div class="section-heading"><span>LOAD EVIDENCE</span><small>Schema 3 · max 12 MB</small></div>
+          <div class="section-heading"><span>LOAD EVIDENCE</span><small>Schemas 3–4 · max 12 MB</small></div>
           <label class="file-drop"><input id="evidence-file" type="file" accept="application/json,.json"><span>SELECT EXPORTED JSON</span><small>Validated and replayed in an isolated worker</small></label>
           ${importStatus ? `<div class="import-status ${importStatus.type}">${escapeHtml(importStatus.message)}</div>` : ''}
         </section>
@@ -104,7 +118,7 @@ export function renderEvidence({evidence, selectedPolicy, importStatus, challeng
         </section>
         <section class="evidence-section">
           <div class="section-heading"><span>RANKING</span><small>Actual engine output</small></div>
-          <div class="evidence-ranking">${evidence.ranking.length ? evidence.ranking.map(r => `<div><span>#${r.rank}</span><strong>${escapeHtml(policyMeta(r.policyId).name)}</strong><code>${r.score.map(n => n ?? 'n/a').join(' / ')}</code></div>`).join('') : '<p>No qualifying repair.</p>'}</div>
+          <div class="evidence-ranking">${evidence.ranking.length ? evidence.ranking.map(r => `<div><span>#${r.rank}</span><strong>${escapeHtml(policyMeta(r.policyId).name)}</strong><code>${escapeHtml(formatRankingScore(r.score))}</code></div>`).join('') : '<p>No qualifying repair.</p>'}</div>
         </section>
       </aside>
     </div>

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --base ./ --port 4173",
     "build": "vite build --base ./",
+    "benchmark": "node lab/benchmark.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test",
     "test:browser": "node tests/browser.mjs"

@@ -5,14 +5,14 @@
 | Module | Responsibility |
 |---|---|
 | `simulation/scheduler.mjs`, `kernel.mjs` | Binary-heap virtual scheduler, checkout state machine and scheduled lookup operations |
-| `simulation/trace.mjs` | Immutable event records, canonical JSON, engine version and SHA-256 |
+| `simulation/trace.mjs` | Immutable event records, scheduler-task evidence, canonical JSON and SHA-256 |
 | `scenarios/` | Strict schema v2, Phase 2 v1 migration, fixtures and seeded workload generation |
 | `providers/` | Independent inventory ownership and append-only payment ledger |
 | `policies/schema.mjs` | Validated data-only policy language and four reference candidates |
 | `verifier/` | Independent schema, causal, invariant, completion and latency checks |
-| `lab/` | Tournament, replay, counterexample reduction, regression generation and playback reducer |
+| `lab/` | Tournament, bounded policy-space benchmark, replay, evidence filenames, counterexample reduction, regression generation and playback reducer |
 
-`simulate(scenario, policy)` and `verify(scenario, execution)` remain portable ES modules. The verifier imports no simulator or policy implementation. Scenario v1 inputs are normalized to schema 2 with `provider.lookupMs = 0`; evidence schema 3 is tied to engine `2.1.0`. Older evidence is rejected explicitly.
+`simulate(scenario, policy)` and `verify(scenario, execution)` remain portable ES modules. The verifier imports no simulator or policy implementation. Scenario v1 inputs are normalized to schema 2 with `provider.lookupMs = 0`; evidence schema 4 is current, while schema 3 has an explicit legacy replay path. Older evidence is rejected explicitly.
 
 ## Browser integration
 
@@ -32,6 +32,8 @@ The Phase 2 playback reducer is the sole timeline authority. It supports play/pa
 
 ## Evidence boundary
 
-Exports contain schema version, engine version, frozen scenario, policy configurations, challenge inputs, complete executions, independent verdicts, digests and counterexamples. Imports are limited to 12 MB in the browser, parsed as JSON, validated by `lab/replay-core.mjs`, recomputed in the worker and compared canonically. Imported verdicts are never trusted directly. CLI replay uses the same core.
+Exports contain schema version, engine version, frozen scenario, policy configurations, challenge inputs, complete executions, independent verdicts, trace digests, scheduler-evidence digests and counterexamples. Imports are limited to 12 MB in the browser, parsed as JSON, validated by `lab/replay-core.mjs`, recomputed in the worker and compared canonically. Imported verdicts are never trusted directly. CLI replay uses the same core.
+
+`lab/evidence-file.mjs` generates controlled filenames and quoted replay commands. The UI downloads that exact filename and presents `node lab/replay.mjs "./<filename>"` as the primary reproduction method. Scenario/seed demo commands are labeled preset-only because they do not expose every custom control.
 
 No live AI provider integration exists in Phase 2.5. A future constrained proposal layer should emit only the validated policy object, then use the existing freeze-and-compare boundary.

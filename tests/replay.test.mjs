@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {fixture, challengeFixtures} from '../scenarios/fixtures.mjs'
 import {referencePolicies} from '../policies/schema.mjs'
 import {simulate} from '../simulation/kernel.mjs'
-import {canonical, digest} from '../simulation/trace.mjs'
+import {canonical, digest, executionDigest} from '../simulation/trace.mjs'
 import {compare, runCandidate} from '../lab/runner.mjs'
 import {replay} from '../lab/replay.mjs'
 import {playback} from '../lab/playback.mjs'
@@ -34,6 +34,25 @@ test('replay recomputes evidence and rejects verdict or event tampering', async 
   await assert.rejects(replay(changedEvent), /Evidence mismatch/)
 })
 
+test('schema 4 exposes scheduler evidence while schema 3 remains explicitly replayable', async () => {
+  const scenario = fixture('restart')
+  const current = await compare(scenario, referencePolicies)
+  assert.equal(current.schemaVersion, 4)
+  assert.ok(current.candidates.every(c => c.execution.taskLedger.length > 0))
+  assert.ok(current.candidates.every(c => /^[a-f0-9]{64}$/.test(c.taskDigest)))
+
+  const legacy = await compare(scenario, referencePolicies, [], {schemaVersion: 3})
+  assert.equal(legacy.schemaVersion, 3)
+  assert.ok(legacy.candidates.every(c => !('taskLedger' in c.execution)))
+  assert.ok(legacy.candidates.every(c => !('taskDigest' in c)))
+  assert.ok(legacy.candidates.every(c => !c.verdict.passedChecks.some(check => check.check === 'ExecutionIntegrity')))
+  assert.deepEqual(await replay(JSON.parse(JSON.stringify(legacy))), legacy)
+
+  const earlierLegacy = JSON.parse(JSON.stringify(legacy))
+  delete earlierLegacy.challengeSeed
+  assert.deepEqual(await replay(earlierLegacy), earlierLegacy)
+})
+
 test('returns no acceptable repair when all candidates fail, and preserves real ties', async () => {
   const s = fixture('lost')
   const broken = {...s, provider: {...s.provider, atomicKeys: false, lookup: false}}
@@ -60,7 +79,7 @@ test('counterexample reduction re-executes an incident and retains its causal ev
   assert.deepEqual(c.reduction, {trials: 1, originalOrders: 2, replayOrders: 1})
   assert.equal(c.finding.check, 'DuplicateCharges')
   assert.ok(c.causalChain.some(id => result.execution.events.find(e => e.eventId === id)?.type === 'Timeout'))
-  assert.equal(await digest(simulate(c.replay.scenario, c.replay.policy)), c.replay.digest)
+  assert.equal(await executionDigest(simulate(c.replay.scenario, c.replay.policy)), c.replay.digest)
 })
 
 test('pure timeline controls rewind, inspect and synchronize policy projections', () => {

@@ -451,6 +451,8 @@ main, .incident-view, .futures-view, .challenges-view, .evidence-view { width: 1
 .challenge-failures span { color: #a0afaa; font-size: 8px; margin-left: 5px; }
 .challenge-failures p { color: #aebbb6; font-size: 9px; margin: 2px 0; }
 .challenge-failures small { color: #657773; font-size: 7px; }
+.challenge-failure-list summary { color: var(--vermilion); font: 8px var(--mono); cursor: pointer; margin: 3px 0 7px; }
+.challenge-failure-list[open] { max-height: 210px; overflow: auto; }
 .challenge-clear { color: var(--sage); font-size: 9px; }
 .challenge-outcome { display: flex; align-items: center; gap: 18px; border: 1px solid var(--line); border-left: 2px solid var(--copper); background: rgba(23, 33, 36, .82); padding: 13px 16px; margin-top: 15px; }
 .challenge-outcome span { color: var(--muted); font: 8px var(--mono); letter-spacing: .1em; }
@@ -514,6 +516,9 @@ main, .incident-view, .futures-view, .challenges-view, .evidence-view { width: 1
 .event-evidence span { display: block; color: #71827e; font: 8px var(--mono); letter-spacing: .1em; }
 .event-evidence code { display: block; color: #aebbb6; font-size: 8px; overflow-wrap: anywhere; margin-top: 3px; }
 .command-block { padding: 11px; background: var(--ink-deep); border: 1px solid var(--line-soft); color: var(--copper); font-size: 9px; overflow-wrap: anywhere; }
+.muted-command { color: #aab7b2; margin-top: 5px; }
+.preset-reproduction { border-top: 1px solid var(--line-soft); margin-top: 11px; padding-top: 9px; }
+.preset-reproduction > span { color: var(--muted); font: 7px var(--mono); letter-spacing: .1em; }
 .fine-print { color: #71827e; font-size: 9px; margin: 7px 0 0; }
 .file-drop { display: flex; flex-direction: column; border: 1px dashed #52635f; padding: 14px; text-align: center; cursor: pointer; }
 .file-drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }

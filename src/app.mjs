@@ -8,6 +8,7 @@ import {renderFutures, syncFutures} from './views/futures.mjs'
 import {renderChallenges} from './views/challenges.mjs'
 import {renderEvidence, reproductionCommand} from './views/evidence.mjs'
 import {downloadText, copyText, stableFilePart, escapeHtml, fmtMs} from './ui/format.mjs'
+import {evidenceFilename} from '../lab/evidence-file.mjs'
 
 const client = new LabWorkerClient()
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -335,7 +336,7 @@ function render() {
     <footer class="site-footer">
       <span>CASCADE · deterministic incident simulation · no real payments</span>
       <span>Fixed reference policies · independent verifier · virtual milliseconds</span>
-      <span class="mono">ENGINE ${escapeHtml(state.evidence?.engineVersion ?? '2.1.0')} / EVIDENCE ${state.evidence?.schemaVersion ?? '3'}</span>
+      <span class="mono">ENGINE ${escapeHtml(state.evidence?.engineVersion ?? '2.1.0')} / EVIDENCE ${state.evidence?.schemaVersion ?? '4'}</span>
     </footer>
   </div>`
 }
@@ -360,6 +361,7 @@ function comparisonExport(evidence) {
       policy: c.execution.policy,
       status: c.verdict.status,
       digest: c.digest,
+      taskDigest: c.taskDigest ?? null,
       metrics: c.verdict.metrics,
       failures: c.verdict.violations,
       challengeStatuses: c.challengeRuns.map(r => r.verdict.status)
@@ -481,8 +483,7 @@ root.addEventListener('click', async event => {
   }
   if (action === 'download-evidence') {
     const evidence = activeEvidence()
-    return downloadText(`cascade-evidence-${stableFilePart(evidence.scenario.id)}-${evidence.scenario.seed}.json`,
-      JSON.stringify(evidence, null, 2))
+    return downloadText(evidenceFilename(evidence), JSON.stringify(evidence, null, 2))
   }
   if (action === 'download-comparison') {
     const evidence = activeEvidence()
@@ -497,7 +498,7 @@ root.addEventListener('click', async event => {
   }
   if (action === 'copy-command') {
     const evidence = activeEvidence()
-    const command = reproductionCommand(evidence, evidence.challengeSeed ?? state.challengeSeed)
+    const command = reproductionCommand(evidence)
     try {
       await copyText(command)
       state.importStatus = {type: 'success', message: 'Reproduction command copied.'}

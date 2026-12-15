@@ -16,6 +16,14 @@ export async function digest(data) {
   return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('')
 }
 
+// Per-trace identity covers behavioral inputs and events, not presentation-only
+// evidence metadata or the separately verified scheduler ledger.
+export const executionIdentity = execution => ({engineVersion: execution.engineVersion,
+  scenario: execution.scenario, policy: execution.policy, events: execution.events})
+
+export const executionDigest = execution => digest(executionIdentity(execution))
+export const schedulerDigest = execution => digest(execution.taskLedger ?? [])
+
 export function recorder(runId) {
   const events = []
   return {

@@ -24,6 +24,8 @@ try {
   await page.locator('.inspector .event-heading').waitFor()
   await page.waitForTimeout(450)
   await page.evaluate(() => window.scrollTo(0, 0))
+  const incidentText = await page.locator('.incident-view').innerText()
+  assert.doesNotMatch(incidentText, /\b1 orders\b|\b1 retries\b/)
   await page.screenshot({path: fileURLToPath(new URL('01-incident.png', output)), fullPage: true})
   await page.locator('.scene-panel').screenshot({path: fileURLToPath(new URL('02-duplicate-charge.png', output))})
 
@@ -56,20 +58,31 @@ try {
   await page.getByText('Four ways to answer a timeout.').waitFor()
   await page.getByRole('button', {name: 'Final event'}).click()
   await page.waitForTimeout(450)
+  const futuresText = await page.locator('.futures-view').innerText()
+  assert.doesNotMatch(futuresText, /completion: -1/)
+  assert.match(futuresText, /completion 100%/)
   await page.screenshot({path: fileURLToPath(new URL('03-futures.png', output)), fullPage: true})
 
   await page.getByRole('button', {name: '03 Challenges'}).click()
   await page.getByRole('button', {name: /CHALLENGE THE WINNER/}).click()
   await page.locator('.challenge-matrix').waitFor({timeout: 20_000})
   await page.waitForTimeout(650)
+  const firstChallengeRow = await page.locator('.challenge-row').first().innerText()
+  assert.match(firstChallengeRow, /Not evaluated — primary execution failed\./)
+  assert.doesNotMatch(firstChallengeRow, /0 \/ 0|No failed challenge invariant/)
   await page.screenshot({path: fileURLToPath(new URL('04-challenge.png', output)), fullPage: true})
 
   await page.getByRole('button', {name: '04 Evidence'}).click()
   await page.getByText('Receipts for the receipts.').waitFor()
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {origin: new URL(baseURL).origin})
   const download = page.waitForEvent('download')
   await page.getByRole('button', {name: /DOWNLOAD EVIDENCE/}).click()
   const artifact = await download
   assert.ok(artifact.suggestedFilename().endsWith('.json'))
+  const expectedCommand = `node lab/replay.mjs "./${artifact.suggestedFilename()}"`
+  assert.equal(await page.locator('.command-block').first().innerText(), expectedCommand)
+  await page.getByRole('button', {name: 'COPY REPRODUCTION'}).click()
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expectedCommand)
   const evidencePath = fileURLToPath(new URL('imported-evidence.json', output))
   await artifact.saveAs(evidencePath)
   await page.locator('#evidence-file').setInputFiles({
@@ -83,6 +96,12 @@ try {
   await page.screenshot({path: fileURLToPath(new URL('05-evidence.png', output)), fullPage: true})
 
   await page.setViewportSize({width: 390, height: 844})
+  await page.getByRole('button', {name: '04 Evidence'}).click()
+  await page.waitForTimeout(300)
+  assert.equal(await page.evaluate(() => {
+    const command = document.querySelector('.command-block')
+    return command.scrollWidth > command.clientWidth + 1
+  }), false)
   await page.getByRole('button', {name: '01 Incident'}).click()
   await page.locator('.incident-view').waitFor()
   await page.waitForTimeout(450)

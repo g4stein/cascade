@@ -33,6 +33,7 @@ export function simulate(input, proposal) {
     queue.schedule(f.atMs, priority.restart, 'restart', f.orderId, start)
   }
   let task = initial, processed = 0, reason = null
+  const taskLedger = []
   const emit = (type, order, parent, payload, attemptId, chargeId) => {
     if (trace.length >= limits.maxEvents) throw LIMIT
     return trace.record(task, type, order, parent, payload, attemptId, chargeId)
@@ -58,9 +59,11 @@ export function simulate(input, proposal) {
       if (processed >= limits.maxEvents) { reason = 'scheduler-limit'; break }
       task = queue.next()
       processed++
-      const {virtualMs: t, parentEventId: parent, data} = task
-      const s = state.get(task.entityId)
-      if (task.type === 'arrival') {
+      const firstEvent = trace.length
+      try {
+        const {virtualMs: t, parentEventId: parent, data} = task
+        const s = state.get(task.entityId)
+        if (task.type === 'arrival') {
         const order = data
         const arrival = emit('OrderArrived', order, parent, {amountMinor: order.amountMinor})
         if (!seats.reserve(order.seatId, order.id)) {
@@ -134,6 +137,12 @@ export function simulate(input, proposal) {
         if (s.attempts <= client.retryBudget) request(s, result)
         else emit('RetryExhausted', order, result)
       }
+      } finally {
+        taskLedger.push(Object.freeze({sequence: processed, virtualMs: task.virtualMs,
+          priority: task.priority, insertion: task.insertion, type: task.type,
+          eventIds: Object.freeze(Array.from({length: trace.length - firstEvent},
+            (_, index) => `E${firstEvent + index}`))}))
+      }
     }
   } catch (error) {
     if (error !== LIMIT) throw error
@@ -141,5 +150,6 @@ export function simulate(input, proposal) {
   }
   const last = {virtualMs: task.virtualMs, priority: 255, insertion: task.insertion}
   trace.record(last, 'RunEnded', null, start, {complete: reason === null, reason, processed})
-  return Object.freeze({engineVersion: ENGINE_VERSION, scenario, policy, runId, events: trace.finish()})
+  return Object.freeze({engineVersion: ENGINE_VERSION, scenario, policy, runId,
+    events: trace.finish(), taskLedger: Object.freeze(taskLedger)})
 }

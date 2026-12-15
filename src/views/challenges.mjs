@@ -1,5 +1,6 @@
-import {escapeHtml, fmtNumber, fmtPercent} from '../ui/format.mjs'
+import {escapeHtml, fmtNumber, fmtPercent, plural} from '../ui/format.mjs'
 import {policyMeta} from '../lab/policies.mjs'
+import {challengeStatus} from '../ui/challenge-status.mjs'
 
 function winnerNames(evidence) {
   if (!evidence) return '—'
@@ -8,21 +9,18 @@ function winnerNames(evidence) {
 }
 
 function challengeRow(candidate) {
-  const passed = candidate.challengeRuns.filter(r => r.verdict.status === 'pass').length
-  const total = candidate.challengeRuns.length
-  const failures = candidate.challengeRuns.flatMap((run, index) => run.verdict.violations.map(v => ({
-    index: index + 1, scenario: run.execution.scenario.id, ...v
-  })))
+  const status = challengeStatus(candidate)
   return `<article class="challenge-row ${candidate.qualifies ? 'survives' : 'eliminated'}">
     <div class="challenge-policy"><span class="policy-code">${policyMeta(candidate.policyId).code}</span>
       <div><h3>${escapeHtml(policyMeta(candidate.policyId).name)}</h3><p>${escapeHtml(policyMeta(candidate.policyId).short)}</p></div>
     </div>
     <div class="challenge-result"><span>PRIMARY</span><strong class="${candidate.verdict.status}">${escapeHtml(candidate.verdict.status.toUpperCase())}</strong></div>
-    <div class="challenge-result"><span>CHALLENGES</span><strong>${passed} / ${total}</strong><small>${fmtPercent(total ? passed / total : null)}</small></div>
+    <div class="challenge-result"><span>CHALLENGES</span><strong>${escapeHtml(status.label)}</strong><small>${status.state === 'evaluated' ? fmtPercent(status.passCount / status.total) : ''}</small></div>
     <div class="challenge-result"><span>COMBINED</span><strong class="${candidate.qualifies ? 'pass' : 'fail'}">${candidate.qualifies ? 'QUALIFIES' : 'ELIMINATED'}</strong></div>
     <div class="challenge-failures">
-      ${failures.length ? failures.slice(0, 3).map(f => `<div><strong>${escapeHtml(f.check)}</strong><span>Challenge ${String(f.index).padStart(2, '0')} · ${escapeHtml(f.scenario)}</span><p>${escapeHtml(f.explanation)}</p><small class="mono">${f.eventIds.join(' · ') || 'run-level'}</small></div>`).join('') :
-        '<div class="challenge-clear">No failed challenge invariant.</div>'}
+      ${status.failures.length ? `<details class="challenge-failure-list"><summary>${status.failures.length} failed ${plural(status.failures.length, 'invariant')}</summary>
+        ${status.failures.map(f => `<div><strong>${escapeHtml(f.violation.check)}</strong><span>${f.scope === 'primary' ? 'Primary execution' : `Challenge ${String(f.index).padStart(2, '0')} · ${escapeHtml(f.scenario)}`}</span><p>${escapeHtml(f.violation.explanation)}</p><small class="mono">${f.violation.eventIds.join(' · ') || 'run-level'}</small></div>`).join('')}
+      </details>` : status.state === 'evaluated' ? '<div class="challenge-clear">No failed evaluated challenge invariant.</div>' : ''}
     </div>
   </article>`
 }
@@ -49,7 +47,7 @@ export function renderChallenges({evidence, challengeEvidence, challengeSeed, ch
       <div class="freeze-note"><span>FROZEN CANDIDATES</span><strong>4 / 4</strong><p>Policy objects are validated and copied before challenge inputs are generated. No candidate can alter the verifier, scenario contract or recorded history.</p></div>
     </div>
     <div class="winner-transition ${challengeEvidence ? 'revealed' : ''}">
-      <div class="winner-before"><span>PRIMARY WINNER</span><strong>${escapeHtml(initial)}</strong><small>Original experiment · ${fmtNumber(evidence.scenario.buyerCount)} buyer(s)</small></div>
+      <div class="winner-before"><span>PRIMARY WINNER</span><strong>${escapeHtml(initial)}</strong><small>Original experiment · ${fmtNumber(evidence.scenario.buyerCount)} ${plural(evidence.scenario.buyerCount, 'buyer')}</small></div>
       <div class="transition-arrow" aria-hidden="true"><span></span><b>${changed ? '→' : '='}</b></div>
       <div class="winner-after"><span>COMBINED WINNER</span><strong>${challengeEvidence ? escapeHtml(revised) : 'Awaiting challenge'}</strong><small>${challengeEvidence ? (changed ? 'The original winner did not survive.' : 'The original winner held.') : 'The result is never predetermined.'}</small></div>
     </div>

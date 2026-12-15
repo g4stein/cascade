@@ -1,15 +1,62 @@
-import {validateScenario, freeze} from '../scenarios/schema.mjs'
+import {validateScenario, freeze, exact} from '../scenarios/schema.mjs'
 import {validateTrace} from './validate.mjs'
+import {compare, integer} from '../simulation/scheduler.mjs'
 
 const checks = {
   EventSchema: 'protocol', EventOrdering: 'protocol', Causality: 'protocol', UniqueEventId: 'protocol',
-  Protocol: 'protocol', RetryBudget: 'protocol', Associations: 'safety', DuplicateCharges: 'safety',
+  Protocol: 'protocol', ExecutionIntegrity: 'protocol', RetryBudget: 'protocol', Associations: 'safety', DuplicateCharges: 'safety',
   MissingCharge: 'safety', PaymentAmount: 'safety', DuplicateTicket: 'safety', SeatConflict: 'safety',
   RejectedReservationCharged: 'safety', PermanentDecline: 'safety', MissingAcknowledgment: 'completion',
   UnresolvedOrder: 'completion', Deadline: 'latency', ExecutionComplete: 'completion'
 }
 const positive = event => ['committed', 'reused'].includes(event?.payload.outcome)
 const percentile = (sorted, p) => sorted.length ? sorted[Math.ceil(sorted.length * p) - 1] : null
+const taskTypes = new Set(['arrival', 'restart', 'process', 'reply', 'timeout', 'lookup'])
+
+function validateTaskLedger(execution, scenario, events, byId, end, fail) {
+  const ledger = execution.taskLedger
+  if (!Array.isArray(ledger)) {
+    fail('ExecutionIntegrity', 'Scheduler task evidence is missing')
+    return
+  }
+  if (ledger.length > scenario.limits.maxEvents) {
+    fail('ExecutionIntegrity', 'Scheduler task evidence exceeds the execution limit', [end])
+    return
+  }
+  if (end?.type === 'RunEnded' && end.payload.processed !== ledger.length)
+    fail('ExecutionIntegrity', 'Recorded processed count does not match scheduler evidence', [end])
+  const covered = new Set()
+  let previous = null
+  for (let i = 0; i < ledger.length; i++) {
+    const task = ledger[i]
+    if (!exact(task, ['sequence', 'virtualMs', 'priority', 'insertion', 'type', 'eventIds']) ||
+        task.sequence !== i + 1 || !integer(task.virtualMs, 0, scenario.limits.maxVirtualMs) ||
+        !integer(task.priority, 0, 255) || !integer(task.insertion, 0, Number.MAX_SAFE_INTEGER) ||
+        !taskTypes.has(task.type) || !Array.isArray(task.eventIds)) {
+      fail('ExecutionIntegrity', `Invalid scheduler task at index ${i}`, [end])
+      return
+    }
+    if (previous && compare(previous, task) > 0) {
+      fail('ExecutionIntegrity', 'Scheduler tasks are not in canonical order', [end])
+      return
+    }
+    previous = task
+    let priorSequence = -1
+    for (const eventId of task.eventIds) {
+      const event = byId.get(eventId)
+      if (!event || covered.has(eventId) || event.type === 'RunStarted' || event.type === 'RunEnded' ||
+          event.virtualMs !== task.virtualMs || event.priority !== task.priority ||
+          event.insertion !== task.insertion || event.sequence <= priorSequence) {
+        fail('ExecutionIntegrity', 'Scheduler task does not match its recorded events', [event, end])
+        return
+      }
+      priorSequence = event.sequence
+      covered.add(eventId)
+    }
+  }
+  if (events.some(event => !['RunStarted', 'RunEnded'].includes(event.type) && !covered.has(event.eventId)))
+    fail('ExecutionIntegrity', 'An execution event is missing from scheduler evidence', [end])
+}
 
 export function verify(contract, evidence) {
   const violations = []
@@ -38,6 +85,7 @@ export function verify(contract, evidence) {
   if (!trace) return verdict(null, false, Object.keys(checks))
   const {events, byId, children, grouped} = trace
   const global = grouped.get(null) ?? [], end = events.at(-1)
+  validateTaskLedger(evidence, s, events, byId, end, fail)
   const sealed = global.length === 2 && global[0] === events[0] && global[1] === end &&
     global[0].type === 'RunStarted' && global[0].virtualMs === 0 &&
     end.type === 'RunEnded' && end.payload.complete === (end.payload.reason === null) &&

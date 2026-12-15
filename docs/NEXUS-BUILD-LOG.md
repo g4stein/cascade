@@ -35,3 +35,26 @@
 **Known limitations:** The scene is a lightweight SVG miniature, not the Phase 4 Three.js city. The four policies remain fixed references. Lookup latency is deterministic. Flash-sale visual aggregation is intentionally bounded to 100 seat cells plus selected transaction inspection. Imported evidence is limited to 12 MB and schema 3. No live AI proposal layer, authentication, real payments or production infrastructure exists.
 
 **Remaining integration:** Connect a verified Nexus-routed proposal workflow that emits only validated policy data, then evaluate proposals through the existing freeze/worker/verifier boundary. Verify Nexus account activity separately before making any attribution or usage claim.
+
+## Phase 2.6A — evidence integrity and reproducibility
+
+**Task:** Correct the lossy reproduction command, make scheduler processing independently auditable, repair challenge-state wording and user metrics, and preserve the bounded policy-space benchmark.
+
+**Implemented:** Exact filename-based replay is now the primary Evidence action. Download and Copy Reproduction share a controlled filename and quoted command. Custom scenario descriptions no longer include browser-control prose, so presentation controls do not alter execution identity. Evidence schema 4 adds a compact scheduler-task ledger and scheduler-evidence digests while schema 3 remains explicitly replayable in legacy mode.
+
+The verifier now reconstructs task/event coverage independently. It verifies task order, task identity, emitted event membership, exact event coverage, resource limits, and equality with `RunEnded.processed`. It does not compare processed tasks to event count.
+
+Challenge rows now distinguish primary failure, incomplete primary execution, challenges not requested, incomplete challenge evaluation, evaluated pass/fail and qualification. Negative sorting internals are formatted as positive completion percentages. Pluralization, unavailable values, calls-per-order precision and virtual-millisecond units use shared formatting utilities.
+
+**Validation:**
+
+- `node --test`: 50 passed, 0 failed.
+- Ten-case browser-to-CLI reproduction: 10/10 exact canonical evidence matches through the generated filename and `lab/replay.mjs`.
+- Negative replay tests rejected altered verdicts, incorrect processed counts, modified event timing, missing challenges, unsupported schemas, mismatched digests and invalid structures.
+- `npm run build`: passed. Output: 0.67 kB HTML, 40.19 kB CSS (8.84 kB gzip), 76.79 kB main JS (23.42 kB gzip), 38.44 kB worker JS.
+- Production browser automation passed with the exact replay command/download filename check, challenge-state assertions, negative-score removal and mobile overflow checks.
+- Flash-sale comparison through aggregate render: 1,335.6 ms wall-clock in the final local production audit.
+
+**Bounded benchmark:** `node lab/benchmark.mjs` evaluates all 12 legal behaviors against one primary plus 40 challenges per lookup environment. Zero-lookup leaders: `order/lookup/2` only. 700 ms lookup leader: `order/retry/1` only. The artifact is written to ignored `out/policy-benchmark.json`.
+
+**Limits:** Finite challenge seeds are not proof of universal correctness. The benchmark covers the bounded schema, not arbitrary implementations. Digests establish content identity, not source authenticity. Virtual latency is simulated time.

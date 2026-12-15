@@ -37,7 +37,6 @@ export function buildScenario(config) {
   const deadlineMs = Math.min(8000, Math.max(2500, timeoutMs + lookupMs + 800))
   return {
     ...base,
-    description: `${base.description} Controls: ${timeoutMs} ms timeout, ${lookupMs} ms lookup.`,
     provider: {...base.provider, lookupMs},
     client: {...base.client, timeoutMs},
     requirements: {...base.requirements, deadlineMs},

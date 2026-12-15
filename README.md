@@ -27,7 +27,7 @@ The static output is `dist/`. No API keys, account login or Nexus authentication
 1. **Incident** — run real scenarios, change confirmation/timeout/lookup latency, trigger lost acknowledgments and worker restarts, inspect receipts and causal event chains, rewind and step through virtual time.
 2. **Futures** — synchronized playback of Fresh Key, Extended Timeout, Stable Idempotency and Reconciliation with actual verifier findings, metrics, ranking and elimination reasons.
 3. **Challenges** — freeze the four policy configurations, generate independent cases with seed 73 or a new/custom seed, execute all candidates, and show the primary-to-combined winner transition.
-4. **Evidence** — inspect scenario contracts, policy configurations, canonical trace digests, invariant failures, counterexamples and measured virtual metrics. Export full evidence, comparison JSON and regression tests; import supported evidence for verified replay.
+4. **Evidence** — inspect scenario contracts, policy configurations, trace and scheduler-evidence digests, invariant failures, counterexamples and measured virtual metrics. Export full evidence, comparison JSON and regression tests; import supported evidence for verified replay.
 
 The interface never substitutes hardcoded results. Scene state, receipts, policy metrics, findings and rankings come from recorded events and the independent verifier.
 
@@ -49,7 +49,21 @@ npm run test:browser
 
 Browser review screenshots are written to ignored `test-results/`.
 
-## Phase 2 CLI
+## Exact evidence reproduction
+
+Download the experiment from the Evidence view, place the generated JSON file in the repository directory or provide its quoted path, then run the exact command displayed by the application:
+
+```powershell
+node lab/replay.mjs "./cascade-evidence-last-ticket-42-c73-8.json"
+```
+
+Replay reconstructs the scenario, policies, challenge inputs, events, scheduler task evidence, verdicts, rankings and digests. It rejects any mismatch. The filename is derived from controlled scenario metadata, and paths containing spaces are supported by the quoted command.
+
+Evidence schema 4 includes independently verifiable scheduler task records. Schema 3 evidence remains explicitly replayable in legacy mode without scheduler-task validation. A digest establishes content identity; it does not establish source authenticity.
+
+## Preset CLI examples
+
+The following commands create **new preset experiments**. They are not exact-reproduction commands for custom browser settings:
 
 The deterministic engine remains usable without the browser:
 
@@ -62,10 +76,29 @@ node lab/demo.mjs --scenario last-ticket --holdout-seed 73 --regression
 node lab/replay.mjs out/last-ticket-42-holdout-73.json
 ```
 
-Phase 2.5 uses scenario schema 2, evidence schema 3 and engine `2.1.0`. Phase 2 scenario-v1 inputs are upgraded with explicit `lookupMs: 0`; old evidence schema 2 is rejected rather than silently reinterpreted. Lookup now traverses the deterministic scheduler at a validated provider latency.
+The preset command surface does not expose every custom control. Use exported evidence replay when exact equality matters.
+
+## Exhaustive bounded-search benchmark
+
+```powershell
+node lab/benchmark.mjs
+```
+
+This derives all 12 legal behavioral configurations from the bounded policy schema, validates and deduplicates them by behavior, and evaluates them against identical primary and challenge workloads. It writes ignored `out/policy-benchmark.json`.
+
+Documented settings:
+
+- Primary seed 42, Last Ticket, confirmation 1,001 ms
+- Challenge seeds 73, 9123, 555, 2026, 8888
+- Eight challenges per seed
+- Zero and 700 ms lookup latency
+
+This is the conventional bounded-search baseline for future AI proposal comparisons.
+
+Phase 2.6A uses scenario schema 2, evidence schema 4 and engine `2.1.0`. Scenario-v1 inputs are upgraded with explicit `lookupMs: 0`; evidence schema 2 is rejected, and schema 3 has explicit legacy replay handling.
 
 The original Phase 1 SVG prototype remains available in Git history and its legacy files (`engine.mjs`, `ui.mjs`, `replay.mjs`, `test.mjs`) remain in the repository for compatibility and baseline tests.
 
 ## Provenance and limits
 
-All payments and workloads are simulated. The four repair policies are fixed declarative references, not live AI-generated repairs. Development used ChatGPT Codex assistance; Nexus routing and account usage were not verified in this session. No Nexus statistics, savings or model attribution are claimed. See [AGENTS.md](AGENTS.md), [Architecture](docs/ARCHITECTURE.md), [Simulation](docs/SIMULATION.md), [Verification](docs/VERIFICATION.md), and the [build log](docs/NEXUS-BUILD-LOG.md).
+All payments and workloads are simulated. Virtual milliseconds are simulated time, not wall-clock performance. The four repair policies are fixed declarative references, not live AI-generated repairs. Finite scenario testing cannot prove production reliability. Development used ChatGPT Codex assistance; Nexus routing and account usage were not verified in this session. No Nexus statistics, savings or model attribution are claimed. See [AGENTS.md](AGENTS.md), [Architecture](docs/ARCHITECTURE.md), [Simulation](docs/SIMULATION.md), [Verification](docs/VERIFICATION.md), [Reproduction](docs/REPRODUCTION.md), and the [build log](docs/NEXUS-BUILD-LOG.md).

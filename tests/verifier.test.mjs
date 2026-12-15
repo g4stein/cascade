@@ -86,3 +86,33 @@ test('deadline and resource limits are not successful repairs', () => {
     assert.ok(result.inconclusiveChecks.length)
   }
 })
+
+test('scheduler task evidence independently validates processed counts and event coverage', () => {
+  assert.ok(base.taskLedger.length > 0)
+  assert.ok(base.taskLedger.some(task => task.eventIds.length > 1))
+  const forged = () => structuredClone(base)
+
+  let copy = forged()
+  copy.events.at(-1).payload.processed = 1000
+  has(verify(healthy, copy), 'ExecutionIntegrity')
+
+  copy = forged()
+  copy.events.at(-1).payload.processed = -1
+  has(verify(healthy, copy), 'EventSchema')
+
+  copy = forged()
+  copy.events.at(-1).payload.processed = 1.5
+  has(verify(healthy, copy), 'EventSchema')
+
+  copy = forged()
+  copy.events.at(-1).payload.processed = healthy.limits.maxEvents + 1
+  has(verify(healthy, copy), 'ExecutionIntegrity')
+
+  copy = forged()
+  delete copy.taskLedger
+  has(verify(healthy, copy), 'ExecutionIntegrity')
+
+  copy = forged()
+  copy.taskLedger[0].eventIds = []
+  has(verify(healthy, copy), 'ExecutionIntegrity')
+})

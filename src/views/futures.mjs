@@ -1,4 +1,4 @@
-import {escapeHtml, fmtMs, fmtNumber, fmtPercent, shortDigest} from '../ui/format.mjs'
+import {escapeHtml, fmtMs, fmtNumber, fmtPercent, shortDigest, plural, formatRankingScore} from '../ui/format.mjs'
 import {policyMeta} from '../lab/policies.mjs'
 import {renderTimeline} from '../ui/timeline.mjs'
 
@@ -34,7 +34,7 @@ function card(candidate, evidence, selectedPolicy, track) {
       <span class="branch-node node-ticket ${liveTickets ? 'lit' : ''}"></span>
       <span class="branch-progress" style="width:${track ? Math.min(100, (track.virtualMs / Math.max(1, candidate.execution.events.at(-1)?.virtualMs ?? 1)) * 100) : 0}%"></span>
     </div>
-    <div class="future-live"><span>LIVE AT CLOCK</span><strong data-live-charges>${liveCharges}</strong><small>charges · ${liveTickets} tickets</small></div>
+    <div class="future-live"><span>LIVE AT CLOCK</span><strong data-live-charges>${liveCharges}</strong><small>${plural(liveCharges, 'charge')} · ${plural(liveTickets, 'ticket')}</small></div>
     <dl class="future-metrics">
       <div><dt>Verdict</dt><dd class="${candidate.verdict.status}">${escapeHtml(candidate.verdict.status.toUpperCase())}</dd></div>
       <div><dt>Charges</dt><dd>${m.committedCharges}</dd></div>
@@ -91,7 +91,7 @@ export function renderFutures({evidence, scenario, playbackState, selectedPolicy
         <div class="panel-heading"><span>ACTUAL RANKING</span><small>${escapeHtml(evidence.outcome)}</small></div>
         ${evidence.ranking.length ? `<ol>${evidence.ranking.map(r => `<li class="${r.rank === 1 ? 'leader' : ''}">
           <span class="rank-number">${String(r.rank).padStart(2, '0')}</span>
-          <div><strong>${escapeHtml(policyMeta(r.policyId).name)}</strong><small>${r.score.map((n, i) => ['completion', 'calls/order', 'p95', 'complexity'][i] + ': ' + (n ?? 'n/a')).join(' · ')}</small></div>
+          <div><strong>${escapeHtml(policyMeta(r.policyId).name)}</strong><small>${escapeHtml(formatRankingScore(r.score))}</small></div>
         </li>`).join('')}</ol>` : '<div class="no-repair"><strong>NO ACCEPTABLE REPAIR</strong><p>Every policy failed at least one required invariant or challenge.</p></div>'}
         <div class="ranking-note"><span>Ranking rules</span><p>Invariant qualification first, then completion, provider calls per completed order, virtual p95 and policy complexity. Ties share rank.</p></div>
         <div class="reference-note"><strong>FIXED REFERENCE IMPLEMENTATIONS</strong><p>These are not live AI-generated repairs. Candidate configurations are validated data objects.</p></div>
@@ -109,7 +109,7 @@ export function syncFutures(root, {evidence, selectedPolicy, playbackState, sele
     const charge = cardEl.querySelector('[data-live-charges]')
     if (charge) charge.textContent = track.charges.length
     const live = cardEl.querySelector('.future-live small')
-    if (live) live.textContent = `charges · ${track.tickets.length} tickets`
+    if (live) live.textContent = `${plural(track.charges.length, 'charge')} · ${plural(track.tickets.length, 'ticket')}`
     const progress = cardEl.querySelector('.branch-progress')
     if (progress) {
       const max = Math.max(1, candidate.execution.events.at(-1)?.virtualMs ?? 1)

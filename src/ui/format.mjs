@@ -11,6 +11,20 @@ export const fmtNumber = value => value === null || value === undefined ? '—' 
 export const fmtPercent = value => value === null || value === undefined ? '—' :
   `${Math.round(value * 100)}%`
 
+export const plural = (count, singular, pluralForm = `${singular}s`) =>
+  `${fmtNumber(count)} ${count === 1 ? singular : pluralForm}`
+
+export const completionFromSortScore = score => score === null || score === undefined ? null :
+  Math.max(0, Math.min(1, -score))
+
+export const fmtCallsPerOrder = value => value === null || value === undefined || !Number.isFinite(value) ?
+  '—' : value.toFixed(2)
+
+export function formatRankingScore(score) {
+  if (!Array.isArray(score)) return 'Unavailable'
+  return `completion ${fmtPercent(completionFromSortScore(score[0]))} · calls/order ${fmtCallsPerOrder(score[1])} · virtual p95 ${fmtMs(score[2])} · complexity ${fmtNumber(score[3])}`
+}
+
 export const shortDigest = digest => digest ? `${digest.slice(0, 12)}…${digest.slice(-6)}` : '—'
 
 export const formatMoney = minor => `${(minor / 100).toFixed(2)} USD`
