@@ -3,3 +3,7 @@
 /node_modules/
 /test-results/
 /debug.log
+
+# Server credentials stay out of Git.
+.env
+.env.*

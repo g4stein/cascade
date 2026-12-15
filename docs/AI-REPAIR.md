@@ -25,7 +25,7 @@ The compact UTF-8 packet is capped at 16,384 bytes. It keeps the first eight ver
 
 The boundary accepts UTF-8 JSON, not code or Markdown fences: max 8,192 bytes and 32 nested containers. It rejects duplicate members, unknown or missing fields, bad types, forbidden control characters in text, invalid citations, stale diagnostics and unsupported policy combinations. Errors have `code`, `path` and `message`. Validation is fail-fast. Application code assigns the policy ID and policy schema version before calling `validatePolicy`. There is no caller-supplied candidate ID, verdict, score, challenge setup or simulator hook. Descriptive text is inert, not trusted as fact, never executed and not passed to the simulator. If shown in a future UI it must be rendered as text.
 
-The CLI defaults to `imported`; `--manual-fixture` declares an operator-provided manual fixture. An imported `modelClaim` is just a claim. Provenance is separate from the envelope, and neither labels nor hashes prove authorship, provider, or routing. Live responses will need a separate trusted integration and provenance path; they cannot be asserted in Phase 4A. Keep credentials, account evidence and private information out of inputs intended for export or Git.
+The Phase 4A CLI defaults to `imported`; `--manual-fixture` declares an operator-provided manual fixture. An imported `modelClaim` is just a claim. Provenance is separate from the envelope, and neither labels nor hashes prove authorship, provider, or routing. Provider origin cannot be asserted through the Phase 4A import path. Keep credentials, account evidence and private information out of inputs intended for export or Git.
 
 ## Evaluation and replay
 
@@ -58,3 +58,51 @@ The bounded space contains **12 legal behaviors**: four attempt/retry, four orde
 Future experiments should freeze comparable public incidents and hidden holdouts and compare proposal selection against exhaustive best qualifying behavior on the **same** workloads and objectives. Measure diagnosis against the violated invariants and cited causal evidence; measure first-proposal validity, verifier pass rate, rank or tie, and performance gaps using measured metrics. For counterexample-driven revisions, give each proposer the same bounded feedback and revision budget, record which finding the revision fixes and any new regressions, and use a separate unseen set for final evaluation. Count distinct behaviors tried, not prose variants. Report ties, failures and environment-dependent changes instead of claiming novelty when a proposal matches the bounded baseline.
 
 The CLI does not accept custom source scenarios or run hidden challenges. The policy language cannot express behaviors beyond the current schema. Finite runs and synthetic virtual latency do not establish real-world reliability or performance.
+
+## Phase 4B: Bounded server-side generation
+
+The Node-only adapter uses native `fetch` to POST to `https://api.fireworks.ai/inference/v1/chat/completions`. The endpoint is fixed, redirects are refused, and the API key comes only from the server's `FIREWORKS_API_KEY` environment variable. Never set a `VITE_` credential or copy Nexus Desktop authentication. No server or browser inference endpoint is exposed. This checkpoint did not call the live API: `auto` is the requested default, not a verified entitlement, routed model, or guarantee that a particular model will accept JSON mode. Use `--model ID` to select a supported ID when authorized.
+
+The reliability, performance and efficiency perspectives independently receive the same frozen packet and policy contract. The coordinator sends no benchmark answers, other proposals or holdout inputs. Completion text must meet the same Phase 4A schema and cite existing events; generation additionally disallows `modelClaim`. Citation validation checks existence, not whether an explanation follows from the citations. Predictions stay in the proposal; only the simulator and verifier produce measured results. Agreement gets one execution and ranking slot per behavior, including when a reference already occupies it.
+
+### Offline workflow (PowerShell)
+
+```powershell
+node server/repair/cli.mjs config
+node server/repair/cli.mjs dry-run --all
+node server/repair/cli.mjs generate          # disabled; zero requests
+$demo = node server/repair/cli.mjs demo-offline | ConvertFrom-Json
+node server/repair/cli.mjs evaluate $demo.path
+node server/repair/cli.mjs replay $demo.evaluatedPath
+```
+
+`config` shows the model, timeout, token limit and whether a key is configured. It does not authenticate. `dry-run` shows the planned request count and perspectives, model, compact diagnostic size in UTF-8 bytes and per-request output token ceiling. The offline demo uses three explicitly labeled scripted transport responses, not three model calls. `evaluate` revalidates the saved proposals and runs only the preset primary; `replay` recomputes an evaluated artifact and checks equality without inference. The original Phase 4A `lab/repair.mjs` commands still handle manual and imported proposals. All new artifacts go to ignored `out/`; review them before sharing.
+
+### Future live test (not run in this checkpoint)
+
+Only after checking model access, applicable pricing and authorization to spend, use an existing inference key. The prompt below avoids putting the key in a command or the shell's history. The first `generate` command is a **single potentially billable request**; use the second form instead only if intentionally authorizing up to three.
+
+```powershell
+$env:FIREWORKS_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'Fireworks API key' -AsSecureString)).Password
+try {
+    node server/repair/cli.mjs config
+    node server/repair/cli.mjs dry-run --perspective reliability
+    $run = node server/repair/cli.mjs generate --live --perspective reliability | ConvertFrom-Json
+    if ($LASTEXITCODE -eq 0) {
+        $evaluation = node server/repair/cli.mjs evaluate $run.path | ConvertFrom-Json
+        node server/repair/cli.mjs replay $evaluation.path
+    } else { $run }
+} finally {
+    Remove-Item Env:FIREWORKS_API_KEY
+}
+```
+
+For the three-perspective form, with the key set as above: `node server/repair/cli.mjs generate --live --all`. To adjust limits use `--timeout-ms N` (1–120,000; default 30,000) and `--max-output-tokens N` (1–4,096; default 1,024). There are at most two in-flight requests, one attempt per perspective and at most three attempts per invocation. Request bodies are capped at 24 KiB, provider bodies at 64 KiB (streamed and counted), and proposals at 8 KiB. Output limits and client cancellation do not establish a monetary cap; a timed-out or cancelled request may already have been processed by the provider. No cost or savings estimates are reported.
+
+### Failure handling and provenance
+
+Missing key or invalid settings fail before transmission. HTTP 400, 401, 403, 413, 429 and 5xx are classified separately from transport, timeout, cancellation, malformed or oversized responses, and proposal validation errors. The CLI handles Ctrl+C; queued work is skipped, and in-flight work is aborted. No response body, transport exception text, authorization header or prompt is logged. No failure triggers a retry or fixture substitution. Reports keep successful proposals and failed attempts together; a generation with no accepted proposals exits nonzero. A failed attempt without transmission has no request timestamp or duration.
+
+The generation ledger records the requested model, perspective, diagnostic hash, local request-start UTC time and elapsed wall-clock milliseconds through response handling or abort. Provider-reported model and prompt/completion/total token counts are retained only when supplied in usable form; unknown fields are absent or `null`, not guessed. Accepted proposals have proposal and behavior hashes and a reference-equivalence marker. Evaluation records actual execution separately in Phase 4A evidence, linked by accepted-attempt order. Live-provider and offline-test-double are distinct runtime labels; evaluating or replaying a saved live report displays `previously-recorded-response`, with its origin explicitly unauthenticated. The inner Phase 4A evidence still treats proposal inputs as imports with no verified model identity. Three perspectives are not three verified models.
+
+CASCADE runtime inference uses the Fireworks API; it is not evidence that Codex development traffic went through Nexus Desktop, that `auto` resolved to any particular underlying model, or that any buildathon account received usage credit. ChatGPT Codex assisted development with unverified Nexus routing. Phase 4B does not add policy fields, live validation, revision loops, or a browser feature.

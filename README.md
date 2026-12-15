@@ -1,6 +1,6 @@
 # CASCADE — Break it here. Before it breaks out there.
 
-CASCADE is an interactive incident laboratory for checkout developers. It runs a deterministic simulated payment failure, exposes the causal trace, compares four fixed repair policies, challenges the winner with generated cases, and exports reproducible evidence. No real payment or external model call is made.
+CASCADE is an interactive incident laboratory for checkout developers. It runs a deterministic simulated payment failure, exposes the causal trace, compares four fixed repair policies, challenges the winner with generated cases, and exports reproducible evidence. The browser never makes real payments or model calls.
 
 ## Start on Windows
 
@@ -107,6 +107,8 @@ This is the conventional bounded-search baseline for future AI proposal comparis
 ## Validated repair proposals
 
 Phase 4A adds a CLI-only, data-only boundary for repair proposals. It exports a compact failed-run diagnostic, validates proposals bound to that diagnostic, and evaluates unique behaviors with the existing simulator, verifier and ranking rules. The samples are local manual fixtures, not live model responses. See [AI Repair](docs/AI-REPAIR.md) for commands, schema and replay.
+
+Phase 4B adds a server-side Fireworks inference adapter, disabled by default and validated only offline in this checkpoint. Run `node server/repair/cli.mjs dry-run` to inspect the request plan without a key or network access. No browser credentials or inference endpoint were added.
 
 The Frontier workspace uses the same worker benchmark infrastructure. It does not reimplement the engine in the visual layer.
 
