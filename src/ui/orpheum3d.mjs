@@ -15,7 +15,7 @@ export function mountTheater(host, {onLost = () => {}, onReady = () => {}} = {})
   const sun=new T.DirectionalLight(0xfff3e8,2.25)
   sun.position.set(-4.9,14.5,8.2)
   sun.castShadow=true
-  sun.shadow.mapSize.set(1536,1536)
+  sun.shadow.mapSize.set(1024,1024)
   Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-9,near:.5,far:36})
   sun.shadow.radius=3.7
   sun.shadow.normalBias=.012
@@ -70,7 +70,7 @@ export function mountTheater(host, {onLost = () => {}, onReady = () => {}} = {})
   }
   let longHall=false
   const stretch=1.44, back=z=>2.54+(z-2.54)*stretch
-  const primitive={box:new T.BoxGeometry(),round:new RoundedBoxGeometry(1,1,1,2,.14),post:new T.CylinderGeometry(1,1,1,28),orb:new T.SphereGeometry(1,12,9)}
+  const primitive={box:new T.BoxGeometry(),round:new RoundedBoxGeometry(1,1,1,1,.14),post:new T.CylinderGeometry(1,1,1,16),orb:new T.SphereGeometry(1,10,7)}
   const batches=new Map(), temp=new T.Object3D()
   function part(kind,col,x,y,z,w,h,d,ry=0,rx=0,rz=0){
     const mat=col===bulb?glow:col===gold||col===brass?metal:matte
@@ -437,33 +437,48 @@ export function mountTheater(host, {onLost = () => {}, onReady = () => {}} = {})
   const stageLight=new T.PointLight(0xffcc75,3.2,6)
   stageLight.position.set(-2.09,2.18,back(-2.29))
   world.add(amber,stageLight)
-  let angle=.453,night,disposed=false,ready=false,origin,prev='',w,h
+  let angle=.453,night,disposed=false,ready=false,origin,prev='',w,h,pixelRatio,lastFit=''
+  const bounds=new T.Box3(), corner=new T.Vector3(), size=new T.Vector3(), mid=new T.Vector3()
+  const receiptAnchor=new T.Vector3()
   const signal=(i,t)=>{lights[i].visible=true;lights[i].position.copy(path.getPointAt(Math.min(1,Math.max(0,t))))}
-  function paint(){
-    if(disposed||!w||!h)return
+  function fit(){
+    const key=`${w}/${h}/${angle}`
+    if(lastFit===key)return
+    lastFit=key
     // Fit the asymmetric street and auditorium at every permitted orbit angle.
     camera.position.set(20*Math.sin(angle),6.89,20*Math.cos(angle))
     camera.lookAt(0,0,0)
     camera.updateMatrixWorld()
     const scaleX=w/h>1.8?1.36:1.25
+    if(world.scale.x!==scaleX)renderer.shadowMap.needsUpdate=true
     world.scale.set(scaleX,.944,1)
-    const bounds=new T.Box3()
+    bounds.makeEmpty()
     for(const [x0,x1,z0,z1,top] of [[-6.37,1.41,-8.25,4.56,0],[-5.42,1.33,-7.94,-7.36,3.65],[-5.27,1.16,-4.22,2.86,3.25],[3.6,6.61,-.72,3.56,2.69]]){
       for(const x of [x0,x1])for(const z of [z0,z1])for(const y of [-.18,top]){
-        bounds.expandByPoint(new T.Vector3(x*scaleX,y*.944,z).applyMatrix4(camera.matrixWorldInverse))
+        bounds.expandByPoint(corner.set(x*scaleX,y*.944,z).applyMatrix4(camera.matrixWorldInverse))
       }
     }
-    const size=bounds.getSize(new T.Vector3()),mid=bounds.getCenter(new T.Vector3())
+    bounds.getSize(size);bounds.getCenter(mid)
     const span=Math.max(size.y+.2,(size.x+.31)*h/w)
     camera.left=mid.x-span*w/h/2;camera.right=mid.x+span*w/h/2
     camera.bottom=mid.y-span/2;camera.top=mid.y+span/2
     camera.updateProjectionMatrix()
     seat.quaternion.copy(camera.quaternion)
+    // The HTML props remain readable and focusable but follow the foreground
+    // counter/conduit area as the model is re-framed or rotated.
+    receiptAnchor.set(2.13*scaleX,-.12,4.65).project(camera)
+    host.closest('.incident-stage-grid')?.style.setProperty('--receipt-anchor',
+      `${Math.min(75, Math.max(49, (receiptAnchor.x+1)*50)).toFixed(2)}%`)
+  }
+  function paint(){
+    if(disposed||!w||!h)return
+    fit()
     const started=performance.now()
     renderer.render(world,camera)
     host.dataset.drawCalls=String(renderer.info.render.calls)
     host.dataset.triangles=String(renderer.info.render.triangles)
     host.dataset.renderMs=(performance.now()-started).toFixed(2)
+    if(!ready){ready=true;canvas.style.opacity='1';onReady()}
   }
   function update({events,time,dark=false,scenario}){
     sparkle.opacity=dark?.96:.69
@@ -476,12 +491,13 @@ export function mountTheater(host, {onLost = () => {}, onReady = () => {}} = {})
     const declined=events.some(e=>e.type==='OrderDeclined')
     const charges=events.filter(e=>e.type==='PaymentCommitted').length
     const issued=events.some(e=>e.type==='TicketIssued')
+    const reserved=events.findLast(e=>e.type==='SeatReserved'||e.type==='ReservationReleased')?.type==='SeatReserved'
     const processMs=Math.max(1,scenario.provider.processMs)
-    const key=[dark,charges,reused,declined,issued,req.length,ack?.eventId,firstResponse?.eventId,
+    const key=[dark,charges,reused,declined,issued,reserved,req.length,ack?.eventId,firstResponse?.eventId,
       req.map(e=>Math.min(processMs,time-e.virtualMs))].join('/')
-    seat.visible=events.some(e=>e.type==='SeatReserved')
     if(prev===key)return
     prev=key
+    seat.visible=reserved
     if(night!==dark){
       night=dark
       sky.color.set(dark?0x9cbaff:0xf7f9ff)
@@ -495,7 +511,7 @@ export function mountTheater(host, {onLost = () => {}, onReady = () => {}} = {})
       amber.intensity=dark?5:3.4
       stageLight.intensity=dark?8:4.1
       ground.material.opacity=dark?.24:.055
-      renderer.shadowMap.needsUpdate=true
+      shade.material.opacity=dark?.35:.22
     }
     lights.forEach(l=>l.visible=false)
     req.slice(0,2).forEach((e,i)=>{
@@ -517,26 +533,31 @@ export function mountTheater(host, {onLost = () => {}, onReady = () => {}} = {})
     commits.slice(charges).forEach(m=>m.visible=false)
     seat.material.color.set(issued?0xffd654:0xffefb7)
     paint()
-    if(!ready&&w&&h){ready=true;canvas.style.opacity='1';onReady()}
   }
   function resize(){
-    w=host.clientWidth;h=host.clientHeight
-    if(!w||!h)return
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.7))
+    const width=host.clientWidth,height=host.clientHeight
+    if(!width||!height)return
+    const ratio=Math.min(window.devicePixelRatio,1.5,Math.sqrt(1350000/(width*height)))
+    if(w===width&&h===height&&pixelRatio===ratio)return
+    w=width;h=height
+    if(pixelRatio!==ratio){pixelRatio=ratio;renderer.setPixelRatio(ratio)}
     renderer.setSize(w,h,false)
     paint()
   }
   const abort=new AbortController()
   const listen=(name,f)=>canvas.addEventListener(name,f,{signal:abort.signal})
-  listen('pointerdown',e=>{origin=[e.clientX,angle];canvas.setPointerCapture(e.pointerId)})
-  listen('pointermove',e=>{if(origin){angle=Math.max(-.29,Math.min(.82,origin[1]+(origin[0]-e.clientX)*.005));paint()}})
+  function setAngle(next){
+    next=Math.max(-.29,Math.min(.82,next))
+    if(angle!==next){angle=next;paint()}
+  }
+  listen('pointerdown',e=>{if(e.isPrimary&&e.button===0){origin=[e.clientX,angle];canvas.setPointerCapture(e.pointerId)}})
+  listen('pointermove',e=>{if(e.isPrimary&&origin)setAngle(origin[1]+(origin[0]-e.clientX)*.005)})
   listen('lostpointercapture',()=>origin=null)
   listen('webglcontextlost',event=>{event.preventDefault?.();onLost(new Error('WebGL context lost'))})
   host.append(canvas)
   ;[...lights,...commits].forEach(m=>m.visible=false)
-  resize()
-  return {update,resize,reset(){angle=.453;paint()},
-    rotate(delta){angle=Math.max(-.29,Math.min(.82,angle+delta));paint()},
+  return {update,resize,reset(){setAngle(.453)},
+    rotate(delta){setAngle(angle+delta)},
     dispose(){
     disposed=true;abort.abort()
     const resources=new Set()

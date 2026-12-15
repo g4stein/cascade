@@ -1,11 +1,13 @@
 import {chromium} from 'playwright'
 import {mkdir} from 'node:fs/promises'
-import {fileURLToPath} from 'node:url'
+import {fileURLToPath, pathToFileURL} from 'node:url'
+import {resolve, sep} from 'node:path'
 import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 
 const baseURL = process.env.CASCADE_URL ?? 'http://127.0.0.1:4173/'
-const output = new URL('../test-results/', import.meta.url)
+const output = process.env.CASCADE_BROWSER_ARTIFACT_DIR ?
+  pathToFileURL(resolve(process.env.CASCADE_BROWSER_ARTIFACT_DIR) + sep) : new URL('../test-results/', import.meta.url)
 await mkdir(output, {recursive: true})
 const browser = await chromium.launch({headless: true, args: ['--enable-webgl', '--ignore-gpu-blocklist']})
 const browserVersion = browser.version()
@@ -67,6 +69,7 @@ try {
 
   await page.getByRole('button', {name: /PLAY INCIDENT/}).click()
   await page.getByRole('button', {name: 'Pause'}).waitFor()
+  const transport = await page.locator('.play-button').elementHandle()
   const frameTiming = await page.evaluate(() => new Promise(resolve => {
     const samples = []
     let previous = performance.now()
@@ -82,11 +85,15 @@ try {
     requestAnimationFrame(tick)
   }))
   await page.getByRole('button', {name: 'Play', exact: true}).waitFor({timeout: 10_000})
+  assert.equal(await transport.evaluate(element => element.isConnected), true)
   await page.locator('#timeline-range').fill('1100')
   await page.waitForFunction(() => document.querySelectorAll('.receipt-button').length === 2)
   const duplicateText = await page.locator('#incident-outcome').innerText()
   assert.match(duplicateText, /Charged twice/)
   assert.match(duplicateText, /1 ticket · \$50\.00 USD paid · 2 charges/)
+  assert.equal(await page.locator('.receipt-button.duplicate').count(), 1)
+  assert.doesNotMatch(await page.locator('.incident-lede p').innerText(), /Two charges/)
+  const firstReceipt = await page.locator('.receipt-button').first().elementHandle()
   assert.equal(await page.locator('.full-run-badge.fail').count(), 1)
   await page.evaluate(() => window.scrollTo(0, 0))
   await shot('02-light-duplicate.png')
@@ -97,11 +104,17 @@ try {
 
   await page.locator('#timeline-range').fill('500')
   await page.waitForFunction(() => document.querySelectorAll('.receipt-button').length === 1)
+  assert.equal(await firstReceipt.evaluate(element => element.isConnected), true)
   await page.locator('#timeline-range').fill('1100')
   await page.waitForFunction(() => document.querySelectorAll('.receipt-button').length === 2)
 
   await page.locator('.event-guide button', {hasText: 'Timeout'}).click()
   assert.match(await page.locator('.time-readout span').innerText(), /1,000 ms/)
+  await page.locator('.event-guide button', {hasText: 'Confirmation'}).click()
+  assert.match(await page.locator('#incident-outcome').innerText(), /0 tickets/)
+  await page.getByRole('button', {name: 'Next event'}).click()
+  assert.match(await page.locator('#incident-outcome').innerText(), /1 ticket ·/)
+  assert.match(await page.locator('.time-readout span').innerText(), /1,001 ms/)
   await page.locator('#timeline-range').fill('1100')
   await page.locator('.event-guide button', {hasText: 'Compare Stable Idempotency'}).click()
   await page.waitForFunction(() => document.querySelectorAll('.receipt-button').length === 1)
@@ -122,9 +135,19 @@ try {
   await page.locator('#timeline-range').fill('1100')
   await page.waitForFunction(() => document.querySelectorAll('.receipt-button').length === 2)
 
+  const preservedCanvas = await page.locator('#scene-panel canvas').elementHandle()
   await page.locator('.receipt-button').last().click()
   await page.locator('.incident-view.laboratory').waitFor()
   await page.locator('.inspector .event-heading').waitFor()
+  assert.equal(await preservedCanvas.evaluate(element => element.isConnected), true)
+  assert.equal(await page.locator('.inspector').getAttribute('data-selected-event'), 'E10')
+  assert.equal(await page.locator('.nearby-events [data-event-id="E11"]').count(), 0)
+  await page.locator('.causal-chain [data-event-id="E6"]').click()
+  assert.equal(await page.locator('.inspector').getAttribute('data-selected-event'), 'E6')
+  assert.equal(await page.locator('.finding-block').count(), 0)
+  assert.equal(await page.evaluate(() => document.activeElement?.matches('.inspector h3')), true)
+  await page.locator('#timeline-range').fill('1100')
+  await page.locator('.receipt-button').last().click()
   await page.waitForTimeout(400)
   await page.locator('.back-to-stage').click()
   await page.locator('.incident-view.theater').waitFor()

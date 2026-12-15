@@ -38,7 +38,7 @@ The interface supports light and dark themes with a persistent local preference.
 
 Switching modes preserves the selected scenario, candidate, results and virtual time.
 
-The Theater stage lazily loads a procedural Three.js miniature for supported single-seat Last Ticket traces. It swaps from the accessible SVG only after a valid render, keeps one mounted canvas, supports a forced 2D mode, constrained rotation and reset, and falls back on unsupported scenarios, render/import failure or WebGL context loss. Receipts and guided key moments are ordinary HTML buttons backed by recorded event IDs. Three.js 0.180.0 is bundled under the MIT license; its notice is in `public/THREE-LICENSE.txt`.
+The Theater stage lazily loads a procedural Three.js miniature for supported single-seat Last Ticket traces. It swaps from the accessible SVG only after a valid render, keeps one mounted canvas, supports a forced 2D mode, constrained rotation and reset, and falls back on unsupported scenarios, render/import failure or WebGL context loss. Payment receipt buttons follow the desktop counter area and move below the stage on phones. Each button represents an actual ledger commit, not a reused payment. Event steps, receipts and the causal inspector share the same trace cursor, so stepping to one event cannot reveal another at the same timestamp. Full-run findings remain separately labeled. Three.js 0.180.0 is bundled under the MIT license; its notice is in `public/THREE-LICENSE.txt`.
 
 ## Tests and browser validation
 
@@ -56,7 +56,7 @@ $env:CASCADE_URL = 'http://127.0.0.1:4174/'
 npm run test:browser
 ```
 
-Browser review screenshots are written to ignored `test-results/`.
+Browser review screenshots are written to ignored `test-results/`. Set `CASCADE_BROWSER_ARTIFACT_DIR` to use a separate run directory.
 
 ## Exact evidence reproduction
 

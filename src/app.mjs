@@ -1,7 +1,7 @@
 import {LabWorkerClient} from './lab/worker-client.mjs'
 import {POLICIES} from './lab/policies.mjs'
 import {DEFAULT_CONFIG, defaultsForScenario, buildScenario} from './lab/scenario-builder.mjs'
-import {playback} from '../lab/playback.mjs'
+import {playback, visibleEventCount} from '../lab/playback.mjs'
 import {regressionSource} from '../lab/regression.mjs'
 import {renderIncident, syncIncident} from './views/incident.mjs'
 import {renderFutures, syncFutures} from './views/futures.mjs'
@@ -53,6 +53,7 @@ const state = {
   hasPlayed: false,
   drawerOpen: false,
   drawerReturnFocus: null,
+  inspectorReturn: null,
   frontier: {
     current: null,
     previous: null,
@@ -131,17 +132,15 @@ function playbackView() {
   return state.playback?.view(state.playbackState) ?? []
 }
 
-function selectedTrack() {
-  return playbackView().find(t => t.policyId === state.selectedPolicy)
-}
-
 function visibleEvents() {
   const execution = selectedCandidate()?.execution
-  const track = selectedTrack()
-  return execution && track ? execution.events.slice(0, track.visibleCount) : []
+  return execution && state.playbackState ?
+    execution.events.slice(0, visibleEventCount(execution.events, state.playbackState)) : []
 }
 
 function maxVirtualMs() {
+  if (state.view === 'futures' && state.evidence)
+    return Math.max(...state.evidence.candidates.map(c => c.execution.events.at(-1)?.virtualMs ?? 0))
   return selectedCandidate()?.execution.events.at(-1)?.virtualMs ?? 1
 }
 
@@ -248,12 +247,10 @@ async function runExperiment({play = true, startAtEnd = true} = {}) {
 function syncActiveView() {
   if (!state.evidence || !state.playbackState) return
   const candidate = selectedCandidate()
-  const track = selectedTrack()
-  const view = {visibleEvents: visibleEvents()}
   if (state.view === 'incident') {
     syncIncident(root, {scenario: state.scenario, execution: candidate.execution, candidate,
       playbackState: state.playbackState, selectedEventId: state.selectedEventId,
-      selectedOrderId: state.selectedOrderId, view, seeking: state.seeking, stage,
+      selectedOrderId: state.selectedOrderId, view: {visibleEvents: visibleEvents()}, seeking: state.seeking, stage,
       theme: state.theme, renderer: state.renderer, hasPlayed: state.hasPlayed})
   } else if (state.view === 'futures') {
     syncFutures(root, {evidence: state.evidence, selectedPolicy: state.selectedPolicy,
@@ -273,17 +270,19 @@ function playbackTick(now) {
   const elapsed = Math.min(120, now - state.lastFrame)
   state.lastFrame = now
   state.accumulator += elapsed * state.playbackState.speed
-  if (state.accumulator >= 16) {
-    const step = Math.max(1, Math.floor(state.accumulator))
+  if (state.accumulator >= 1) {
+    const step = Math.floor(state.accumulator)
     state.accumulator -= step
-    state.playbackState = state.playback.reduce(state.playbackState, {type: 'advance', ms: step})
-    syncActiveView()
+    const end = maxVirtualMs()
+    state.playbackState = state.playback.reduce(state.playbackState, state.playbackState.virtualMs + step >= end ?
+      {type: 'seek', ms: end} : {type: 'advance', ms: step})
     if (!state.playbackState.playing) {
       if (!state.selectedEventId) state.selectedEventId = defaultEvent(selectedCandidate())
       syncActiveView()
       state.frame = null
       return
     }
+    syncActiveView()
   }
   state.frame = requestAnimationFrame(playbackTick)
 }
@@ -291,9 +290,8 @@ function playbackTick(now) {
 function mountStage() {
   const target = root.querySelector('[data-stage-root]')
   const candidate = selectedCandidate()
-  const track = selectedTrack()
-  if (!target || !candidate || !track) return
-  stage.mount(target, {scenario: state.scenario, visibleEvents: candidate.execution.events.slice(0, track.visibleCount),
+  if (!target || !candidate || !state.playbackState) return stage.dispose()
+  stage.mount(target, {scenario: state.scenario, visibleEvents: visibleEvents(),
     playbackState: state.playbackState, selectedEventId: state.selectedEventId,
     selectedOrderId: state.selectedOrderId, theme: state.theme, renderer: state.renderer})
 }
@@ -302,6 +300,7 @@ function startPlayback() {
   if (!state.playbackState) return
   if (state.playbackState.virtualMs >= maxVirtualMs()) {
     state.playbackState = state.playback.reduce(state.playbackState, {type: 'seek', ms: 0})
+    state.selectedEventId = null
   }
   state.playbackState = state.playback.reduce(state.playbackState, {type: 'play'})
   state.lastFrame = 0
@@ -315,8 +314,10 @@ function setPlaybackAction(action, target) {
   if (!state.playback || !state.playbackState) return
   if (action === 'play') {
     if (!state.hasPlayed) {
+      const restoreFocus = document.activeElement?.matches('.play-button')
       state.hasPlayed = true
       render()
+      if (restoreFocus) root.querySelector('.play-button')?.focus({preventScroll: true})
     }
     return startPlayback()
   }
@@ -341,7 +342,9 @@ function setPlaybackAction(action, target) {
     const direction = action === 'step-back' ? -1 : 1
     state.playbackState = state.playback.reduce(state.playbackState, {type: 'step', direction})
     const execution = selectedCandidate().execution
-    state.selectedEventId = state.playbackState.clip >= 0 ? execution.events[state.playbackState.clip]?.eventId ?? null : null
+    const event = execution.events[state.playbackState.clip]
+    state.selectedEventId = event?.eventId ?? null
+    if (event?.orderId) state.selectedOrderId = event.orderId
     return syncActiveView()
   }
   if (action === 'inspect-event') {
@@ -352,7 +355,10 @@ function setPlaybackAction(action, target) {
     state.selectedEventId = id
     if (event.orderId) state.selectedOrderId = event.orderId
     state.playbackState = state.playback.reduce(state.playbackState, {type: 'inspect', eventId: id})
-    return syncActiveView()
+    const fromInspector = target.closest?.('#inspector')
+    syncActiveView()
+    if (fromInspector) root.querySelector('#inspector .event-heading h3')?.focus()
+    return
   }
   if (action === 'select-policy') {
     const policyId = target.dataset.policy
@@ -421,7 +427,6 @@ function bootMarkup() {
 function renderBody() {
   if (!state.evidence) return bootMarkup()
   const candidate = selectedCandidate()
-  const view = {visibleEvents: visibleEvents()}
   const repairTabs = `<div class="repair-tabs" aria-label="Repair tools">
     <button data-action="select-route" data-route="repair/futures" class="${state.view === 'futures' ? 'active' : ''}">Policy comparison</button>
     <button data-action="select-route" data-route="repair/challenges" class="${state.view === 'challenges' ? 'active' : ''}">Challenges</button>
@@ -452,13 +457,14 @@ function renderBody() {
   return renderIncident({config: state.config, scenario: state.scenario, evidence: state.evidence,
     candidate, execution: candidate.execution, playbackState: state.playbackState,
     selectedEventId: state.selectedEventId, selectedOrderId: state.selectedOrderId,
-    selectedPolicy: state.selectedPolicy, view, mode: state.mode,
+    selectedPolicy: state.selectedPolicy, mode: state.mode,
     primaryAction: primaryActionLabel(), drawerOpen: state.drawerOpen, hasPlayed: state.hasPlayed,
     renderer: state.renderer, runVersion: state.runVersion, loading: state.loading})
 }
 
 function render() {
-  root.innerHTML = `<div class="app-shell">
+  const template = document.createElement('template')
+  template.innerHTML = `<div class="app-shell">
     ${headerMarkup()}
     ${state.error ? `<div class="error-banner" role="alert"><strong>LAB ERROR</strong><span>${escapeHtml(state.error)}</span><button data-action="dismiss-error" aria-label="Dismiss error">×</button></div>` : ''}
     ${renderBody()}
@@ -469,6 +475,14 @@ function render() {
       <span class="mono">ENGINE ${escapeHtml(state.evidence?.engineVersion ?? '2.1.0')} / EVIDENCE ${state.evidence?.schemaVersion ?? '4'}</span>
     </footer>
   </div>`
+  const oldStage = root.querySelector('[data-stage-root]')
+  const newStage = template.content.querySelector('[data-stage-root]')
+  if (oldStage && newStage) {
+    const anchor = oldStage.closest('.incident-stage-grid').style.getPropertyValue('--receipt-anchor')
+    newStage.closest('.incident-stage-grid').style.setProperty('--receipt-anchor', anchor)
+    newStage.replaceWith(oldStage)
+  }
+  root.replaceChildren(template.content)
   mountStage()
 }
 
@@ -694,8 +708,15 @@ root.addEventListener('click', async event => {
   if (action === 'back-to-stage') {
     state.mode = 'theater'
     render()
-    const id = target.dataset.eventId || state.selectedEventId
-    requestAnimationFrame(() => root.querySelector(`.receipt-button[data-event-id="${id}"]`)?.focus?.({preventScroll: true}))
+    const origin = state.inspectorReturn
+    state.inspectorReturn = null
+    requestAnimationFrame(() => {
+      const receipt = origin?.receipt && [...root.querySelectorAll('.receipt-button')]
+        .find(button => button.dataset.eventId === origin.eventId)
+      const why = root.querySelector('.see-why:not(:disabled)')
+      const button = receipt || (origin && why) || root.querySelector('.primary-action')
+      button?.focus()
+    })
     return
   }
   if (action === 'open-drawer') {
@@ -715,9 +736,10 @@ root.addEventListener('click', async event => {
     if (primaryActionLabel() === 'run') return runExperiment({play: true})
     state.hasPlayed = true
     state.playbackState = state.playback.reduce(state.playbackState, {type: 'seek', ms: 0})
-    state.selectedEventId = defaultEvent(selectedCandidate())
+    state.selectedEventId = null
     render()
     startPlayback()
+    root.querySelector('.primary-action')?.focus({preventScroll: true})
     return
   }
   if (action === 'boundary') {
@@ -789,6 +811,7 @@ root.addEventListener('click', async event => {
     return render()
   }
   if (action === 'inspect-event' && target.dataset.revealInspector === 'true') {
+    state.inspectorReturn = {receipt: target.matches('.receipt-button'), eventId: target.dataset.eventId}
     setPlaybackAction('inspect-event', target)
     state.mode = 'laboratory'
     render()
@@ -810,6 +833,7 @@ root.addEventListener('input', event => {
   }
   if (target.id === 'timeline-range') {
     if (!state.playbackState) return
+    pausePlayback()
     state.playbackState = state.playback.reduce(state.playbackState, {type: 'seek', ms: Number(target.value)})
     state.selectedEventId = null
     syncActiveView()
@@ -867,16 +891,22 @@ root.addEventListener('pointerdown', event => {
   if (event.target.id === 'timeline-range') state.seeking = true
 })
 
-window.addEventListener('pointerup', () => {
+function finishSeek() {
   if (!state.seeking) return
   state.seeking = false
   syncActiveView()
-})
+}
+window.addEventListener('pointerup', finishSeek)
+window.addEventListener('pointercancel', finishSeek)
 
 root.addEventListener('stage-fallback', () => {
   state.renderer = 'svg'
   localStorage.setItem('cascade-renderer', 'svg')
-  render()
+  const toggle = root.querySelector('[data-action="toggle-renderer"]')
+  if (toggle) {
+    toggle.textContent = 'Use 3D'
+    toggle.setAttribute('aria-pressed', 'true')
+  }
 })
 
 document.addEventListener('keydown', event => {
@@ -932,7 +962,10 @@ document.addEventListener('keydown', event => {
 })
 
 reducedMotion.addEventListener?.('change', () => {
-  if (reducedMotion.matches && state.playbackState?.playing) pausePlayback()
+  if (reducedMotion.matches && state.playbackState?.playing) {
+    pausePlayback()
+    syncActiveView()
+  }
 })
 
 window.addEventListener('hashchange', () => {

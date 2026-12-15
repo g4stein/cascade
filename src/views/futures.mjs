@@ -1,6 +1,6 @@
 import {escapeHtml, fmtMs, fmtNumber, fmtPercent, shortDigest, plural, formatRankingScore} from '../ui/format.mjs'
 import {policyMeta} from '../lab/policies.mjs'
-import {renderTimeline} from '../ui/timeline.mjs'
+import {renderTimeline, syncTimeline} from '../ui/timeline.mjs'
 
 function rankFor(evidence, id) {
   return evidence.ranking.find(r => r.policyId === id)?.rank ?? null
@@ -84,7 +84,9 @@ export function renderFutures({evidence, scenario, playbackState, selectedPolicy
     <div class="futures-grid">
       ${evidence.candidates.map(c => card(c, evidence, candidate.policyId, allView.find(t => t.policyId === c.policyId))).join('')}
     </div>
-    <div id="futures-timeline">${renderTimeline({execution: selectedExecution, playbackState, selectedEventId, label: 'Synchronized policy timeline'})}</div>
+    <div id="futures-timeline">${renderTimeline({execution: selectedExecution, playbackState, selectedEventId,
+      horizon: Math.max(...evidence.candidates.map(c => c.execution.events.at(-1)?.virtualMs ?? 0)),
+      label: 'Synchronized policy timeline'})}</div>
     <div class="futures-lower">
       ${detail(candidate, evidence, playbackState)}
       <aside class="ranking-panel">
@@ -116,10 +118,7 @@ export function syncFutures(root, {evidence, selectedPolicy, playbackState, sele
       progress.style.width = `${Math.min(100, (playbackState.virtualMs / max) * 100)}%`
     }
   }
-  if (!seeking) {
-    const candidate = evidence.candidates.find(c => c.policyId === selectedPolicy) ?? evidence.candidates[0]
-    const timeline = root.querySelector('#futures-timeline')
-    if (timeline) timeline.innerHTML = renderTimeline({execution: candidate.execution, playbackState,
-      selectedEventId, label: 'Synchronized policy timeline'})
-  }
+  const candidate = evidence.candidates.find(c => c.policyId === selectedPolicy) ?? evidence.candidates[0]
+  syncTimeline(root.querySelector('#futures-timeline'), {execution: candidate.execution, playbackState,
+    selectedEventId, seeking})
 }

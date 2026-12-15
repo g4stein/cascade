@@ -41,7 +41,7 @@ function requestTokens(visible, scenario, virtualMs) {
     let progress = 0
     let state = 'requested'
     if (!result) {
-      progress = Math.min(1, Math.max(0, (virtualMs - request.virtualMs) / scenario.provider.processMs)) * 0.5
+      progress = Math.min(1, Math.max(0, (virtualMs - request.virtualMs) / Math.max(1, scenario.provider.processMs))) * 0.5
     } else if (!reply) {
       state = timedOut ? 'timeout' : 'committed'
       progress = timedOut ? 0.5 : 0.55 + Math.min(0.4, (virtualMs - result.virtualMs) /
@@ -57,34 +57,16 @@ function requestTokens(visible, scenario, virtualMs) {
   return tokens
 }
 
-function receiptCards(charges, selectedEventId) {
-  if (!charges.length) {
-    return `<g class="receipt-empty"><rect x="270" y="447" width="460" height="52" rx="2"></rect>
-      <text x="500" y="470" text-anchor="middle">NO RECEIPTS YET</text>
-      <text x="500" y="485" text-anchor="middle" class="small">A receipt appears only after a provider commit</text></g>`
+function reservedSeats(events) {
+  const reserved = new Set()
+  for (const event of events) {
+    if (event.type === 'SeatReserved') reserved.add(event.seatId)
+    if (event.type === 'ReservationReleased') reserved.delete(event.seatId)
   }
-  const visible = charges.slice(0, 4)
-  const width = 218
-  const start = 500 - (visible.length * (width + 12) - 12) / 2
-  return visible.map((event, index) => {
-    const duplicate = charges.length > 1
-    const x = start + index * (width + 12)
-    return `<g class="receipt ${duplicate ? 'duplicate' : ''} ${event.eventId === selectedEventId ? 'selected' : ''}"
-      data-action="inspect-event" data-event-id="${event.eventId}" role="button" tabindex="0"
-      aria-label="${escapeHtml(`Charge ${event.chargeId} at ${fmtMs(event.virtualMs)}`)}">
-      <rect x="${x}" y="434" width="${width}" height="73" rx="2"></rect>
-      <path d="M${x + width - 25} 434v73" class="receipt-rule"></path>
-      <text x="${x + 13}" y="454" class="receipt-label">ORPHEUM / ${escapeHtml(event.seatId)}</text>
-      <text x="${x + 13}" y="478" class="receipt-charge">CHARGE ${escapeHtml(event.chargeId)}</text>
-      <text x="${x + 13}" y="495" class="receipt-time">${fmtMs(event.virtualMs)} · ${escapeHtml(event.orderId)}</text>
-      <text x="${x + width - 12}" y="476" text-anchor="end" class="receipt-index">${String(index + 1).padStart(2, '0')}</text>
-    </g>`
-  }).join('')
+  return reserved
 }
 
 function regularScene(visible, scenario, playbackState, selectedEventId, selectedOrderId) {
-  const charges = visible.filter(e => e.type === 'PaymentCommitted' &&
-    (!selectedOrderId || e.orderId === selectedOrderId))
   const tickets = visible.filter(e => e.type === 'TicketIssued' &&
     (!selectedOrderId || e.orderId === selectedOrderId))
   const rejected = visible.filter(e => e.type === 'ReservationRejected' &&
@@ -92,7 +74,8 @@ function regularScene(visible, scenario, playbackState, selectedEventId, selecte
   const tokens = requestTokens(visible, scenario, playbackState.virtualMs)
   const timeout = visible.find(e => e.type === 'Timeout')
   const restart = visible.find(e => e.type === 'WorkerRestarted')
-  const activeSeat = selectedOrderId ? scenario.orders.find(o => o.id === selectedOrderId)?.seatId : 'B12'
+  const order = selectedOrderId ? scenario.orders.find(o => o.id === selectedOrderId) : scenario.orders[0]
+  const reserved = reservedSeats(visible)
   return `<svg viewBox="0 0 1000 540" class="theater-svg" role="img" aria-label="Architectural miniature of the checkout incident">
     <defs>
       <linearGradient id="scene-ink" x1="0" y1="0" x2="0" y2="1"><stop stop-color="var(--scene-canvas-end)"></stop><stop offset="1" stop-color="var(--scene-canvas)"></stop></linearGradient>
@@ -107,8 +90,9 @@ function regularScene(visible, scenario, playbackState, selectedEventId, selecte
     <text x="500" y="31" text-anchor="middle" class="scene-label">ORPHEUM THEATRE · STAGE</text>
     <g class="theatre">
       ${seats.map(seat => {
-        const hot = seat.id === activeSeat
-        return `<g transform="translate(${seat.x} ${seat.y}) rotate(${seat.angle})" class="seat ${hot ? 'hot' : ''}">
+        const hot = seat.id === order?.seatId
+        const state = tickets.some(event => event.seatId === seat.id) ? 'ticketed' : reserved.has(seat.id) ? 'reserved' : ''
+        return `<g transform="translate(${seat.x} ${seat.y}) rotate(${seat.angle})" class="seat ${hot ? 'hot' : ''} ${state}">
           <rect x="-9" y="-8" width="18" height="17" rx="4"></rect><path d="M-8 5h16"></path>
           ${hot ? `<text y="2" text-anchor="middle">${escapeHtml(seat.id)}</text>` : ''}
         </g>`
@@ -118,8 +102,8 @@ function regularScene(visible, scenario, playbackState, selectedEventId, selecte
       <path d="M86 322h214v150H86z"></path><path d="M74 322l29-30h214l-17 30"></path>
       <path d="M106 342h82v50h-82zM208 342h62v50h-62z"></path>
       <text x="193" y="440" text-anchor="middle" class="building-title">TICKET OFFICE</text>
-      <text x="193" y="456" text-anchor="middle" class="building-sub">CHECKOUT / O42</text>
-      <text x="147" y="371" text-anchor="middle" class="door-label">BUYER 042</text>
+      <text x="193" y="456" text-anchor="middle" class="building-sub">${escapeHtml(`CHECKOUT / ${order?.id ?? 'ALL ORDERS'}`)}</text>
+      <text x="147" y="371" text-anchor="middle" class="door-label">${escapeHtml(order?.buyerId ?? '')}</text>
     </g>
     <g class="building payment-bank">
       <path d="M700 310h218v162H700z"></path><path d="M686 310l27-32h218l-13 32"></path>
@@ -131,7 +115,7 @@ function regularScene(visible, scenario, playbackState, selectedEventId, selecte
     <path class="transaction-route inner" d="M238 365 C370 245 630 245 738 365"></path>
     <text x="500" y="274" text-anchor="middle" class="route-label">PAYMENT REQUEST / ACKNOWLEDGMENT</text>
     <g class="request-tokens">
-      ${tokens.map(token => `<g class="request-token ${token.state}" data-action="inspect-event" data-event-id="${token.eventId}" role="button" tabindex="0"
+      ${tokens.map(token => `<g class="request-token ${token.state} ${token.eventId === selectedEventId ? 'selected' : ''}" data-action="inspect-event" data-event-id="${token.eventId}" role="button" tabindex="0"
         transform="translate(${token.x} ${token.y})" aria-label="${escapeHtml(`Attempt ${token.attemptId} ${token.state}`)}">
         <circle r="15"></circle><text y="4" text-anchor="middle">${token.attemptId}</text>
       </g>`).join('')}
@@ -143,13 +127,12 @@ function regularScene(visible, scenario, playbackState, selectedEventId, selecte
     <text x="58" y="48" class="scene-coordinate">CASCADE / INCIDENT 01</text>
     <text x="58" y="66" class="scene-coordinate small">VIRTUAL TIME ${fmtMs(Math.round(playbackState.virtualMs))}</text>
     <text x="942" y="48" text-anchor="end" class="scene-coordinate">${escapeHtml(scenario.id.toUpperCase())} · SEED ${scenario.seed}</text>
-    <g class="receipts">${receiptCards(charges, selectedEventId)}</g>
   </svg>`
 }
 
 function aggregateScene(visible, scenario, playbackState, selectedEventId, selectedOrderId) {
   const tickets = new Set(visible.filter(e => e.type === 'TicketIssued').map(e => e.seatId))
-  const reserved = new Set(visible.filter(e => e.type === 'SeatReserved').map(e => e.seatId))
+  const reserved = reservedSeats(visible)
   const charges = visible.filter(e => e.type === 'PaymentCommitted')
   const requests = visible.filter(e => e.type === 'PaymentRequested')
   const rejected = visible.filter(e => e.type === 'ReservationRejected')

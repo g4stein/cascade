@@ -5,6 +5,8 @@ import {referencePolicies} from '../policies/schema.mjs'
 import {simulate} from '../simulation/kernel.mjs'
 import {playback} from '../lab/playback.mjs'
 import {currentFrameState} from '../src/views/incident.mjs'
+import {renderInspector} from '../src/ui/inspector.mjs'
+import {runCandidate} from '../lab/runner.mjs'
 
 test('current frame derives receipts, tickets and money only through the playback cursor', () => {
   const run = simulate(fixture('last-ticket', {confirmationMs: 1001}), referencePolicies[0])
@@ -80,4 +82,29 @@ test('timeout boundary tie and stable key preserve the recorded event order', ()
   assert.equal(stableFrame.tickets.length, 1)
   assert.equal(stableFrame.money, 2500)
   assert.match(stableFrame.detail, /reused charge C1/)
+})
+
+test('exact event clipping hides later events even when their virtual time is identical', () => {
+  const execution = simulate(fixture('last-ticket', {confirmationMs: 1001}), referencePolicies[0])
+  const controller = playback([execution])
+  const inspect = id => controller.reduce(controller.initial, {type: 'inspect', eventId: id})
+  assert.equal(currentFrameState(execution, controller.initial, null).visible.length, 0)
+  assert.equal(currentFrameState(execution, inspect('E6'), null).visible.at(-1).type, 'Timeout')
+  assert.equal(currentFrameState(execution, inspect('E8'), null).tickets.length, 0)
+  assert.equal(currentFrameState(execution, inspect('E9'), null).tickets.length, 1)
+  assert.equal(currentFrameState(execution,
+    controller.reduce(inspect('E10'), {type: 'step', direction: -1}), null).charges.length, 1)
+  assert.equal(currentFrameState(execution, inspect('E10'), null).charges.length, 2)
+})
+
+test('inspector cannot select a future tie or expose its finding as current', async () => {
+  const scenario = fixture('last-ticket', {confirmationMs: 1001})
+  const candidate = await runCandidate(scenario, referencePolicies[0])
+  const {execution} = candidate
+  const controller = playback([execution])
+  const clip = controller.reduce(controller.initial, {type: 'inspect', eventId: 'E4'})
+  const markup = selectedEventId => renderInspector({execution, candidate, scenario, playbackState: clip, selectedEventId})
+  assert.match(markup('E5'), /Select a recorded event/)
+  assert.doesNotMatch(markup('E4'), /data-event-id="E5"|finding-block/)
+  assert.match(markup('E4'), /FULL-RUN VERDICT/)
 })

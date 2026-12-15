@@ -10,6 +10,10 @@ function upperBound(events, ms) {
   return lo
 }
 
+export function visibleEventCount(events, state) {
+  return state.clip == null ? upperBound(events, state.virtualMs) : Math.min(events.length, state.clip + 1)
+}
+
 // Pass immutable simulator executions. The host supplies elapsed *virtual* time
 // on advance; there are no timers, DOM dependencies, or writes to execution data.
 export function playback(executions) {
@@ -65,7 +69,7 @@ export function playback(executions) {
   function view(state) {
     return Array.from(timelines, ([policyId, events]) => {
       const focused = policyId === state.policyId
-      const visibleCount = focused && state.clip !== null ? state.clip + 1 : upperBound(events, state.virtualMs)
+      const visibleCount = focused ? visibleEventCount(events, state) : upperBound(events, state.virtualMs)
       const seats = new Map(), charges = [], tickets = [], selectedEvents = []
       for (let i = 0; i < visibleCount; i++) {
         const e = events[i]

@@ -14,12 +14,18 @@ function sampleMarkers(events, selectedEventId) {
   return sampled
 }
 
-export function renderTimeline({execution, playbackState, selectedEventId, label = 'Virtual timeline'}) {
+function timelineMarkers(events, selectedEventId, maxMs) {
+  return sampleMarkers(events, selectedEventId).map(event => `<button class="timeline-marker ${eventTone(event.type)} ${event.eventId === selectedEventId ? 'selected' : ''}"
+    style="left:${(event.virtualMs / maxMs) * 100}%" data-action="inspect-event" data-event-id="${event.eventId}"
+    title="${escapeHtml(`${eventLabel(event.type)} · ${fmtMs(event.virtualMs)} · ${event.eventId}`)}"
+    aria-label="${escapeHtml(`${eventLabel(event.type)} at ${fmtMs(event.virtualMs)}`)}"></button>`).join('')
+}
+
+export function renderTimeline({execution, playbackState, selectedEventId, label = 'Virtual timeline', horizon}) {
   const events = execution.events
-  const maxMs = Math.max(1, events.at(-1)?.virtualMs ?? 1)
+  const maxMs = Math.max(1, horizon ?? events.at(-1)?.virtualMs ?? 1)
   const current = Math.min(playbackState.virtualMs, maxMs)
   const progress = (current / maxMs) * 100
-  const markers = sampleMarkers(events, selectedEventId)
   return `<div class="timeline" aria-label="${escapeHtml(label)}">
     <div class="timeline-controls">
       <div class="transport" role="group" aria-label="Playback controls">
@@ -40,11 +46,36 @@ export function renderTimeline({execution, playbackState, selectedEventId, label
       <input id="timeline-range" class="timeline-range" type="range" min="0" max="${maxMs}" step="1" value="${Math.round(current)}" aria-label="Seek virtual time">
       <div class="timeline-rail" aria-hidden="true"><span class="timeline-progress" style="width:${progress}%"></span></div>
       <div class="timeline-markers" aria-label="Significant event markers">
-        ${markers.map(event => `<button class="timeline-marker ${eventTone(event.type)} ${event.eventId === selectedEventId ? 'selected' : ''}"
-          style="left:${(event.virtualMs / maxMs) * 100}%" data-action="inspect-event" data-event-id="${event.eventId}"
-          title="${escapeHtml(`${eventLabel(event.type)} · ${fmtMs(event.virtualMs)} · ${event.eventId}`)}"
-          aria-label="${escapeHtml(`${eventLabel(event.type)} at ${fmtMs(event.virtualMs)}`)}"></button>`).join('')}
+        ${timelineMarkers(events, selectedEventId, maxMs)}
       </div>
     </div>
   </div>`
+}
+
+export function syncTimeline(slot, {execution, playbackState, selectedEventId, seeking}) {
+  if (!slot) return
+  const range = slot.querySelector('.timeline-range')
+  const current = Math.min(playbackState.virtualMs, Number(range.max))
+  const play = slot.querySelector('.play-button')
+  const action = playbackState.playing ? 'pause' : 'play'
+  if (play.dataset.action !== action) {
+    play.dataset.action = action
+    play.setAttribute('aria-label', playbackState.playing ? 'Pause' : 'Play')
+    play.firstElementChild.textContent = playbackState.playing ? 'Ⅱ' : '▶'
+    play.lastChild.textContent = playbackState.playing ? 'PAUSE' : 'PLAY'
+  }
+  slot.querySelector('.time-readout span').textContent = fmtMs(current)
+  slot.querySelector('.timeline-progress').style.width = `${(current / Number(range.max)) * 100}%`
+  if (!seeking) range.value = current
+  const markers = slot.querySelector('.timeline-markers')
+  if (markers.dataset.selection === (selectedEventId ?? '')) return
+  markers.dataset.selection = selectedEventId ?? ''
+  const selected = selectedEventId && [...markers.children].find(marker => marker.dataset.eventId === selectedEventId)
+  if (!selected && selectedEventId && markers.children.length === 80 &&
+      execution.events.some(event => event.eventId === selectedEventId && markerTypes.has(event.type))) {
+    markers.innerHTML = timelineMarkers(execution.events, selectedEventId, Number(range.max))
+  } else {
+    markers.querySelector('.selected')?.classList.remove('selected')
+    selected?.classList?.add('selected')
+  }
 }

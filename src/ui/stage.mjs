@@ -9,6 +9,8 @@ export class StageController {
   #props = null
   #three = null
   #token = 0
+  #pending = false
+  #svg = null
 
   mount(container, props) {
     if (!container) return
@@ -19,33 +21,57 @@ export class StageController {
       this.#observer.observe(container)
     }
     this.update(props)
+    this.#syncControls()
   }
 
   update(props) {
+    const modeChanged = !this.#props || props.renderer !== this.#props.renderer ||
+      supports3D(props) !== supports3D(this.#props)
     this.#props = props
     if (!this.#container) return
     if (props.renderer === 'svg' || !supports3D(props)) {
-      this.#stop3D()
+      if (this.#three || this.#pending) this.#stop3D()
       this.#renderFallback()
       this.#container.dataset.renderer = 'svg'
-      return
-    }
-    if (!this.#three) {
+    } else if (!this.#three) {
       this.#renderFallback()
-      this.#start3D()
+      if (!this.#pending) this.#start3D()
     } else {
-      this.#three.update({events: props.visibleEvents, time: props.playbackState.virtualMs,
-        dark: props.theme === 'dark', scenario: props.scenario})
+      try {
+        this.#updateThree()
+      } catch {
+        this.#fallback('three-render-failed')
+      }
     }
+    if (modeChanged) this.#syncControls()
+  }
+
+  #updateThree() {
+    const props = this.#props
+    this.#three.update({events: props.visibleEvents, time: props.playbackState.virtualMs,
+      dark: props.theme === 'dark', scenario: props.scenario})
+  }
+
+  #syncControls() {
+    const frame = this.#container.parentElement
+    for (const button of frame.querySelectorAll('[data-action="stage-rotate"], [data-action="stage-reset"]')) {
+      button.disabled = this.#container.dataset.renderer !== 'three'
+    }
+    const toggle = frame.querySelector('[data-action="toggle-renderer"]')
+    if (toggle) toggle.disabled = !supports3D(this.#props)
   }
 
   #renderFallback() {
     if (!this.#container) return
     const next = renderScene(this.#props)
     const current = this.#container.querySelector(':scope > svg')
-    if (!current || current.outerHTML !== next) {
-      this.#container.querySelectorAll(':scope > svg').forEach(node => node.remove())
+    if (!current || this.#svg !== next) {
+      const focusId = current?.contains(document.activeElement) ? document.activeElement.dataset.eventId : null
+      current?.remove()
       this.#container.insertAdjacentHTML('afterbegin', next)
+      this.#svg = next
+      if (focusId) [...this.#container.querySelectorAll('svg [data-event-id]')]
+        .find(node => node.dataset.eventId === focusId)?.focus({preventScroll: true})
     }
   }
 
@@ -53,62 +79,62 @@ export class StageController {
     const token = ++this.#token
     const host = this.#container
     if (!host) return
+    this.#pending = true
+    host.dataset.renderer = 'svg'
     import('./orpheum3d.mjs').then(({mountTheater}) => {
-      if (token !== this.#token || host !== this.#container || this.#props?.renderer === 'svg') return
-      let instance = null
+      if (token !== this.#token) return
+      this.#pending = false
       try {
-        instance = mountTheater(host, {
+        this.#three = mountTheater(host, {
           onLost: () => {
-            if (token !== this.#token) return
-            this.#three = null
-            instance?.dispose?.()
-            instance = null
-            host.dataset.renderer = 'svg'
-            this.#renderFallback()
-            host.dispatchEvent(new CustomEvent('stage-fallback', {bubbles: true,
-              detail: {reason: 'webgl-context-lost'}}))
+            if (token === this.#token) this.#fallback('webgl-context-lost')
           },
           onReady: () => {
             if (token !== this.#token) return
             host.dataset.renderer = 'three'
-            host.querySelectorAll(':scope > svg').forEach(node => { node.style.display = 'none' })
+            host.querySelector(':scope > svg')?.remove()
+            this.#syncControls()
           }
         })
-        this.#three = instance
-        instance.update({events: this.#props.visibleEvents, time: this.#props.playbackState.virtualMs,
-          dark: this.#props.theme === 'dark', scenario: this.#props.scenario})
-        instance.resize()
+        this.#updateThree()
+        this.#three?.resize()
       } catch {
-        host.dataset.renderer = 'svg'
-        this.#renderFallback()
-        host.dispatchEvent(new CustomEvent('stage-fallback', {bubbles: true,
-          detail: {reason: 'three-initialization-failed'}}))
+        this.#fallback('three-initialization-failed')
       }
     }).catch(() => {
-      if (host === this.#container) {
-        host.dataset.renderer = 'svg'
-        this.#renderFallback()
-        host.dispatchEvent(new CustomEvent('stage-fallback', {bubbles: true,
-          detail: {reason: 'three-import-failed'}}))
-      }
+      if (token === this.#token) this.#fallback('three-import-failed')
     })
+  }
+
+  #fallback(reason) {
+    this.#stop3D()
+    this.#container.dataset.renderer = 'svg'
+    this.#renderFallback()
+    this.#syncControls()
+    this.#container.dispatchEvent(new CustomEvent('stage-fallback', {bubbles: true, detail: {reason}}))
   }
 
   #stop3D() {
     this.#token++
+    this.#pending = false
     this.#three?.dispose?.()
     this.#three = null
   }
 
-  resetView() { this.#three?.reset?.() }
-  rotateView(delta) { this.#three?.rotate?.(delta) }
+  #cameraAction(run) {
+    if (!this.#three) return
+    try { run(this.#three) } catch { this.#fallback('three-render-failed') }
+  }
+
+  resetView() { this.#cameraAction(three => three.reset()) }
+  rotateView(delta) { this.#cameraAction(three => three.rotate(delta)) }
 
   resize() {
     if (!this.#container) return
     const bounds = this.#container.getBoundingClientRect()
     this.#container.dataset.width = Math.max(0, Math.round(bounds.width))
     this.#container.dataset.height = Math.max(0, Math.round(bounds.height))
-    this.#three?.resize?.()
+    this.#cameraAction(three => three.resize())
   }
 
   dispose() {
@@ -117,5 +143,6 @@ export class StageController {
     this.#observer = null
     this.#container = null
     this.#props = null
+    this.#svg = null
   }
 }
