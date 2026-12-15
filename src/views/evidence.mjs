@@ -1,6 +1,5 @@
 import {escapeHtml, fmtMs, fmtNumber, fmtPercent, plural, formatRankingScore} from '../ui/format.mjs'
 import {policyMeta} from '../lab/policies.mjs'
-import {evidenceFilename, replayCommand} from '../../lab/evidence-file.mjs'
 
 export function presetCommand(evidence, challengeSeed = evidence.challengeSeed ?? 73) {
   const base = `node lab/demo.mjs --scenario ${evidence.scenario.id} --seed ${evidence.scenario.seed}`
@@ -8,9 +7,7 @@ export function presetCommand(evidence, challengeSeed = evidence.challengeSeed ?
   return `${base} --holdout-seed ${challengeSeed}`
 }
 
-export function reproductionCommand(evidence) {
-  return replayCommand(evidenceFilename(evidence))
-}
+export const reproductionCommand = identity => identity.command
 
 function candidateBlock(candidate) {
   const meta = policyMeta(candidate.policyId)
@@ -37,15 +34,15 @@ function candidateBlock(candidate) {
   </article>`
 }
 
-export function renderEvidence({evidence, selectedPolicy, importStatus, challengeSeed = 73}) {
+export function renderEvidence({evidence, identity, selectedPolicy, importStatus, challengeSeed = 73}) {
   const candidate = evidence.candidates.find(c => c.policyId === selectedPolicy) ?? evidence.candidates[0]
   const scenario = evidence.scenario
-  const command = reproductionCommand(evidence)
+  const command = identity.command
   const preset = presetCommand(evidence, challengeSeed)
-  const filename = evidenceFilename(evidence)
+  const filename = identity.filename
   return `<section class="evidence-view view-enter">
     <div class="view-heading">
-      <div><span class="eyebrow">04 / EVIDENCE WORKSPACE</span><h1>Receipts for the receipts.</h1>
+      <div><span class="eyebrow">05 / EVIDENCE WORKSPACE</span><h1>Receipts for the receipts.</h1>
         <p>Every result is backed by canonical traces, independent findings and SHA-256 content identity. A digest proves reproducibility, not source authenticity.</p></div>
       <div class="evidence-actions">
         <button class="primary-action" data-action="download-evidence">DOWNLOAD EVIDENCE <small>Full experiment JSON</small></button>
@@ -60,6 +57,7 @@ export function renderEvidence({evidence, selectedPolicy, importStatus, challeng
       <div><span>SEED</span><strong class="mono">${scenario.seed}</strong><small>${plural(evidence.challenges.length, 'challenge')}${evidence.challengeSeed === null ? '' : ` · seed ${evidence.challengeSeed}`}</small></div>
       <div><span>OUTCOME</span><strong class="${evidence.outcome === 'NO_ACCEPTABLE_REPAIR' ? 'fail' : ''}">${escapeHtml(evidence.outcome.replaceAll('_', ' '))}</strong><small>${escapeHtml(evidence.leaders.join(' / ') || 'none')}</small></div>
     </div>
+    <div class="experiment-fingerprint"><span>EXPERIMENT FINGERPRINT</span><code>${escapeHtml(identity.fingerprint)}</code></div>
     <div class="evidence-grid">
       <div class="evidence-main">
         <section class="evidence-section">

@@ -10,7 +10,7 @@
 | `providers/` | Independent inventory ownership and append-only payment ledger |
 | `policies/schema.mjs` | Validated data-only policy language and four reference candidates |
 | `verifier/` | Independent schema, causal, invariant, completion and latency checks |
-| `lab/` | Tournament, bounded policy-space benchmark, replay, evidence filenames, counterexample reduction, regression generation and playback reducer |
+| `lab/` | Tournament, bounded policy-space benchmark, decision profiles, Pareto classification, replay, experiment fingerprints, counterexample reduction, regression generation and playback reducer |
 
 `simulate(scenario, policy)` and `verify(scenario, execution)` remain portable ES modules. The verifier imports no simulator or policy implementation. Scenario v1 inputs are normalized to schema 2 with `provider.lookupMs = 0`; evidence schema 4 is current, while schema 3 has an explicit legacy replay path. Older evidence is rejected explicitly.
 
@@ -25,6 +25,7 @@
 | Replaceable architectural renderer | `src/ui/scene.mjs` |
 | Timeline and causal inspector | `src/ui/timeline.mjs`, `src/ui/inspector.mjs` |
 | Product views | `src/views/incident.mjs`, `futures.mjs`, `challenges.mjs`, `evidence.mjs` |
+| Decision frontier | `src/views/frontier.mjs`, `lab/decision.mjs` |
 
 Every comparison runs in a module Web Worker. Starting a new run terminates the previous worker, so stale results cannot overwrite newer state. Simulation and comparison never execute on the UI thread. Application state, playback state and visual representation are separate; playback animation advances only the virtual clock, and the renderer reconstructs state from visible trace records.
 
@@ -35,5 +36,9 @@ The Phase 2 playback reducer is the sole timeline authority. It supports play/pa
 Exports contain schema version, engine version, frozen scenario, policy configurations, challenge inputs, complete executions, independent verdicts, trace digests, scheduler-evidence digests and counterexamples. Imports are limited to 12 MB in the browser, parsed as JSON, validated by `lab/replay-core.mjs`, recomputed in the worker and compared canonically. Imported verdicts are never trusted directly. CLI replay uses the same core.
 
 `lab/evidence-file.mjs` generates controlled filenames and quoted replay commands. The UI downloads that exact filename and presents `node lab/replay.mjs "./<filename>"` as the primary reproduction method. Scenario/seed demo commands are labeled preset-only because they do not expose every custom control.
+
+The Incident workspace has Theater and Laboratory presentation modes over the same application and playback state. Theater prioritizes the scene, primary action and playback. Laboratory exposes advanced controls and the causal inspector. Switching modes does not rerun simulation or reset selection.
+
+Frontier consumes `lab/benchmark-core.mjs` output through the worker. `lab/decision.mjs` performs mandatory eligibility filtering, discrete Pareto classification, objective ranking and factual comparison text. The SVG chart is a replaceable representation; it receives measured points only and does not simulate or interpolate executable policies.
 
 No live AI provider integration exists in Phase 2.5. A future constrained proposal layer should emit only the validated policy object, then use the existing freeze-and-compare boundary.

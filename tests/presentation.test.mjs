@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {plural, completionFromSortScore, fmtCallsPerOrder, formatRankingScore} from '../src/ui/format.mjs'
 import {challengeStatus} from '../src/ui/challenge-status.mjs'
-import {evidenceFilename, replayCommand} from '../lab/evidence-file.mjs'
+import {experimentIdentity, replayCommand} from '../lab/evidence-file.mjs'
 
 test('shared presentation formatting handles pluralization, undefined metrics and negative sort scores', () => {
   assert.equal(plural(1, 'order'), '1 order')
@@ -35,11 +35,13 @@ test('challenge status distinguishes primary failure, pending, evaluated and inc
   ]}).label, 'Challenge evaluation incomplete.')
 })
 
-test('evidence filenames are controlled and replay commands safely quote paths', () => {
-  const evidence = {scenario: {id: 'last-ticket', seed: 42}, challengeSeed: 73, challenges: Array(8).fill({})}
-  const filename = evidenceFilename(evidence)
-  assert.equal(filename, 'cascade-evidence-last-ticket-42-c73-8.json')
-  assert.equal(replayCommand(filename), `node lab/replay.mjs "./${filename}"`)
+test('evidence filenames are controlled, fingerprinted and replay commands safely quote paths', async () => {
+  const evidence = {engineVersion: '2.1.0', scenario: {id: 'last-ticket', seed: 42},
+    policies: [], challengeSeed: 73, challenges: Array(8).fill({})}
+  const identity = await experimentIdentity(evidence)
+  assert.match(identity.filename, /^cascade-evidence-last-ticket-42-[a-f0-9]{12}\.json$/)
+  assert.match(identity.fingerprint, /^[a-f0-9]{64}$/)
+  assert.equal(identity.command, `node lab/replay.mjs "./${identity.filename}"`)
   assert.equal(replayCommand('folder with spaces/evidence.json'),
     'node lab/replay.mjs "./folder with spaces/evidence.json"')
   assert.throws(() => replayCommand('bad"; rm -rf /'))

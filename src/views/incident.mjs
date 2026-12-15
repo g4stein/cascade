@@ -32,14 +32,14 @@ function metricsStrip(candidate) {
 }
 
 export function renderIncident({config, scenario, evidence, candidate, execution, playbackState, selectedEventId,
-  selectedOrderId, selectedPolicy, view}) {
+  selectedOrderId, selectedPolicy, view, mode = 'laboratory'}) {
   const meta = policyMeta(execution.policy.id)
   const orders = scenario.orders.length > 1 ? `<label class="field compact-field"><span>ORDER FOCUS</span>
     <select id="order-select"><option value="">All ${fmtNumber(scenario.orders.length)} orders</option>
     ${scenario.orders.map(o => `<option value="${o.id}" ${o.id === selectedOrderId ? 'selected' : ''}>${o.id} · ${o.seatId}</option>`).join('')}
     </select></label>` : ''
-  return `<section class="incident-view view-enter">
-    <div class="incident-hero">
+  return `<section class="incident-view ${mode} view-enter">
+    <div class="incident-masthead">
       <div class="hero-copy">
         <div class="eyebrow"><span class="pulse-dot"></span> DETERMINISTIC CHECKOUT INCIDENT</div>
         <h1>The Last Ticket<span class="title-dot">.</span></h1>
@@ -52,34 +52,33 @@ export function renderIncident({config, scenario, evidence, candidate, execution
         </button>
       </div>
     </div>
-    <div class="disaster-deck">
-      <div class="deck-title"><span>CONTROLLED DISASTER</span><small>Environment controls execute through the same simulator</small></div>
+    <div class="incident-toolbar">
       <label class="field scenario-field"><span>SCENARIO</span><select id="scenario-select" data-config="scenario">
         ${scenarios.map(([id, name]) => `<option value="${id}" ${id === config.scenario ? 'selected' : ''}>${name}</option>`).join('')}
       </select></label>
       ${controlValue('confirmationMs', 'CONFIRMATION', config.confirmationMs, 100, 3000)}
-      ${controlValue('timeoutMs', 'CLIENT TIMEOUT', config.timeoutMs, 200, 4000)}
       ${controlValue('lookupMs', 'LOOKUP LATENCY', config.lookupMs, 0, 3000)}
-      ${controlValue('seed', 'SEED', config.seed, 0, 4294967295, 1, '')}
-      <div class="toggle-stack">
-        <label class="toggle"><input id="lost-toggle" data-config="lost" type="checkbox" ${config.lost ? 'checked' : ''}><span></span>LOST ACK</label>
-        <label class="toggle"><input id="restart-toggle" data-config="restart" type="checkbox" ${config.restart ? 'checked' : ''}><span></span>RESTART</label>
-      </div>
+      <label class="field"><span>OBSERVING POLICY</span><select id="policy-select" aria-label="Observed policy">
+        ${['fresh', 'extended', 'stable', 'reconcile'].map(id => `<option value="${id}" ${id === selectedPolicy ? 'selected' : ''}>${policyMeta(id).code} · ${policyMeta(id).name}</option>`).join('')}
+      </select></label>
       ${orders}
       <div class="boundary-set" role="group" aria-label="Boundary experiments">
         <span>BOUNDARY</span>
         ${[999, 1000, 1001].map(ms => `<button data-action="boundary" data-ms="${ms}" class="${config.confirmationMs === ms ? 'active' : ''}">${ms}</button>`).join('')}
       </div>
-    </div>
-    <div class="policy-strip">
-      <span class="strip-label">OBSERVING</span>
-      ${['fresh', 'extended', 'stable', 'reconcile'].map(id => {
-        const p = policyMeta(id)
-        return `<button class="policy-tab ${id === selectedPolicy ? 'active' : ''}" data-action="select-policy" data-policy="${id}">
-          <span>${p.code}</span>${p.name}</button>`
-      }).join('')}
       <span class="policy-note">${escapeHtml(meta.short)}</span>
     </div>
+    <details class="advanced-panel"><summary>ADVANCED CONTROLS <span>timeout · seed · faults</span></summary>
+      <div class="disaster-deck">
+        <div class="deck-title"><span>CONTROLLED DISASTER</span><small>Environment controls execute through the same simulator</small></div>
+        ${controlValue('timeoutMs', 'CLIENT TIMEOUT', config.timeoutMs, 200, 4000)}
+        ${controlValue('seed', 'SEED', config.seed, 0, 4294967295, 1, '')}
+        <div class="toggle-stack">
+          <label class="toggle"><input id="lost-toggle" data-config="lost" type="checkbox" ${config.lost ? 'checked' : ''}><span></span>LOST ACK</label>
+          <label class="toggle"><input id="restart-toggle" data-config="restart" type="checkbox" ${config.restart ? 'checked' : ''}><span></span>RESTART</label>
+        </div>
+      </div>
+    </details>
     ${metricsStrip(candidate)}
     <div class="incident-workspace">
       <div class="scene-stack">

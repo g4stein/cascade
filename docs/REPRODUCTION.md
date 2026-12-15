@@ -2,13 +2,17 @@
 
 ## Exact replay
 
-The Evidence view’s **Download Evidence** and **Copy Reproduction** actions use the same controlled filename. The exact method is:
+The Evidence view’s **Download Evidence** and **Copy Reproduction** actions use the same controlled filename. Names include a 12-character prefix from a SHA-256 experiment fingerprint derived from engine version, behavioral scenario configuration, policies, challenge seed and materialized challenges. The exact method is:
 
 ```powershell
-node lab/replay.mjs "./cascade-evidence-<scenario>-<seed>-c<challenge-seed>-<count>.json"
+node lab/replay.mjs "./cascade-evidence-<scenario>-<seed>-<fingerprint-prefix>.json"
 ```
 
+Current filenames use `cascade-evidence-<scenario>-<seed>-<fingerprint-prefix>.json`.
+
 Place the file in the repository directory or pass a quoted path containing spaces. The browser and CLI call the same `lab/replay-core.mjs` implementation.
+
+Browsers may rename a second download of the same experiment. Use the actual downloaded path in the quoted replay command; the displayed command corresponds to the first generated filename.
 
 Replay validates the evidence envelope, reruns the primary and all materialized challenge scenarios, recomputes candidate executions, verifier verdicts, counterexamples and ranking, then compares canonical evidence after normalization. Matching winners alone do not pass.
 

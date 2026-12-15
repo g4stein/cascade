@@ -3,6 +3,7 @@ import {challengeFixtures} from '../../scenarios/fixtures.mjs'
 import {replayEvidence, validateEvidenceEnvelope} from '../../lab/replay-core.mjs'
 import {regressionSource} from '../../lab/regression.mjs'
 import {validatePolicy} from '../../policies/schema.mjs'
+import {runPolicyBenchmark} from '../../lab/benchmark-core.mjs'
 
 export async function executeOperation(type, payload) {
   if (type === 'compare') {
@@ -19,5 +20,6 @@ export async function executeOperation(type, payload) {
     const evidence = await replayEvidence(payload.evidence)
     return {evidence, regression: regressionSource(evidence)}
   }
+  if (type === 'benchmark') return {benchmark: await runPolicyBenchmark(payload.settings)}
   throw new Error(`Unknown lab operation: ${type}`)
 }

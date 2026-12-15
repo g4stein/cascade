@@ -6,9 +6,10 @@ import {regressionSource} from '../lab/regression.mjs'
 import {renderIncident, syncIncident} from './views/incident.mjs'
 import {renderFutures, syncFutures} from './views/futures.mjs'
 import {renderChallenges} from './views/challenges.mjs'
-import {renderEvidence, reproductionCommand} from './views/evidence.mjs'
+import {renderEvidence} from './views/evidence.mjs'
+import {renderFrontier} from './views/frontier.mjs'
 import {downloadText, copyText, stableFilePart, escapeHtml, fmtMs} from './ui/format.mjs'
-import {evidenceFilename} from '../lab/evidence-file.mjs'
+import {experimentIdentity} from '../lab/evidence-file.mjs'
 
 const client = new LabWorkerClient()
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -19,8 +20,10 @@ const state = {
   config: {...DEFAULT_CONFIG},
   scenario: null,
   evidence: null,
+  identity: null,
   regression: null,
   challengeEvidence: null,
+  challengeIdentity: null,
   challengeRegression: null,
   challengeSeed: 73,
   challengeCount: 8,
@@ -34,6 +37,21 @@ const state = {
   selectedOrderId: null,
   seeking: false,
   importStatus: null,
+  mode: 'theater',
+  frontier: {
+    current: null,
+    previous: null,
+    cache: new Map(),
+    lookupMs: 0,
+    customLookup: 700,
+    objective: 'operational',
+    latencyBudget: 2000,
+    selectedPolicy: null,
+    zoom: 'all',
+    loading: false,
+    error: null,
+    version: 0
+  },
   runVersion: 0,
   challengeVersion: 0,
   frame: null,
@@ -88,12 +106,14 @@ function pausePlayback() {
   }
 }
 
-function setEvidence(evidence, regression, {play = false, preserveSelection = false} = {}) {
+async function setEvidence(evidence, regression, {play = false, preserveSelection = false} = {}) {
   pausePlayback()
   state.evidence = evidence
+  state.identity = await experimentIdentity(evidence)
   state.regression = regression
   state.scenario = evidence.scenario
   state.challengeEvidence = null
+  state.challengeIdentity = null
   state.challengeRegression = null
   state.playback = playback(evidence.candidates.map(c => c.execution))
   if (!evidence.candidates.some(c => c.policyId === state.selectedPolicy)) state.selectedPolicy = evidence.candidates[0].policyId
@@ -112,7 +132,7 @@ function setEvidence(evidence, regression, {play = false, preserveSelection = fa
   }
 }
 
-function activateImportedEvidence(evidence) {
+async function activateImportedEvidence(evidence) {
   state.config = {
     ...DEFAULT_CONFIG,
     scenario: evidence.scenario.id,
@@ -125,7 +145,7 @@ function activateImportedEvidence(evidence) {
   }
   state.challengeSeed = evidence.challengeSeed ?? (evidence.challenges.length ? 73 : state.challengeSeed)
   state.challengeCount = evidence.challenges.length || state.challengeCount
-  setEvidence(evidence, regressionSource(evidence), {play: false})
+  await setEvidence(evidence, regressionSource(evidence), {play: false})
 }
 
 async function runExperiment({play = true} = {}) {
@@ -147,7 +167,7 @@ async function runExperiment({play = true} = {}) {
     const result = await client.run('compare', {scenario, policies: POLICIES, challengeSeed: null})
     if (version !== state.runVersion) return
     state.loading = false
-    setEvidence(result.evidence, result.regression, {play})
+    await setEvidence(result.evidence, result.regression, {play})
     render()
   } catch (error) {
     if (version !== state.runVersion || /superseded|closed/i.test(error.message)) return
@@ -276,12 +296,17 @@ function headerMarkup() {
         ['incident', '01', 'Incident'],
         ['futures', '02', 'Futures'],
         ['challenges', '03', 'Challenges'],
-        ['evidence', '04', 'Evidence']
+        ['frontier', '04', 'Frontier'],
+        ['evidence', '05', 'Evidence']
       ].map(([id, index, label]) => `<button data-action="select-view" data-view="${id}" class="${state.view === id ? 'active' : ''}" ${!state.evidence && id !== 'incident' ? 'disabled' : ''}>
         <span>${index}</span>${label}</button>`).join('')}
     </nav>
     <div class="header-actions">
-      ${state.loading || state.challengeLoading ? '<span class="working"><i></i>EXECUTING</span>' : ''}
+      <div class="mode-toggle" role="group" aria-label="Presentation mode">
+        <button data-action="set-mode" data-mode="theater" class="${state.mode === 'theater' ? 'active' : ''}">THEATER</button>
+        <button data-action="set-mode" data-mode="laboratory" class="${state.mode === 'laboratory' ? 'active' : ''}">LAB</button>
+      </div>
+      ${state.loading || state.challengeLoading || state.frontier.loading ? '<span class="working"><i></i>EXECUTING</span>' : ''}
       <button class="reset-button" data-action="reset" aria-label="Reset experiment">RESET</button>
     </div>
   </header>`
@@ -317,15 +342,23 @@ function renderBody() {
     return renderChallenges({evidence: state.evidence, challengeEvidence: state.challengeEvidence,
       challengeSeed: state.challengeSeed, challengeCount: state.challengeCount, loading: state.challengeLoading})
   }
+  if (state.view === 'frontier') {
+    return renderFrontier({benchmark: state.frontier.current, previous: state.frontier.previous,
+      lookupMs: state.frontier.lookupMs, customLookup: state.frontier.customLookup,
+      loading: state.frontier.loading, error: state.frontier.error,
+      objective: state.frontier.objective, latencyBudget: state.frontier.latencyBudget,
+      selectedPolicy: state.frontier.selectedPolicy, zoom: state.frontier.zoom})
+  }
   if (state.view === 'evidence') {
     const evidence = state.challengeEvidence ?? state.evidence
-    return renderEvidence({evidence, selectedPolicy: state.selectedPolicy, importStatus: state.importStatus,
+    return renderEvidence({evidence, identity: state.challengeEvidence ? state.challengeIdentity : state.identity,
+      selectedPolicy: state.selectedPolicy, importStatus: state.importStatus,
       challengeSeed: evidence.challengeSeed ?? state.challengeSeed})
   }
   return renderIncident({config: state.config, scenario: state.scenario, evidence: state.evidence,
     candidate, execution: candidate.execution, playbackState: state.playbackState,
     selectedEventId: state.selectedEventId, selectedOrderId: state.selectedOrderId,
-    selectedPolicy: state.selectedPolicy, view})
+    selectedPolicy: state.selectedPolicy, view, mode: state.mode})
 }
 
 function render() {
@@ -388,6 +421,7 @@ async function runChallenge() {
     })
     if (version !== state.challengeVersion) return
     state.challengeEvidence = result.evidence
+    state.challengeIdentity = await experimentIdentity(result.evidence)
     state.challengeRegression = result.regression
     state.challengeLoading = false
     render()
@@ -395,6 +429,47 @@ async function runChallenge() {
     if (version !== state.challengeVersion || /superseded|closed/i.test(error.message)) return
     state.challengeLoading = false
     state.error = error.message
+    render()
+  }
+}
+
+async function runFrontier(lookupMs, {force = false} = {}) {
+  const frontier = state.frontier
+  if (!Number.isSafeInteger(lookupMs) || lookupMs < 0 || lookupMs > 3000) {
+    frontier.error = 'Lookup latency must be an integer from 0 to 3000 ms.'
+    return render()
+  }
+  frontier.lookupMs = lookupMs
+  frontier.customLookup = lookupMs
+  if (!force && frontier.cache.has(lookupMs)) {
+    if (frontier.current && frontier.current !== frontier.cache.get(lookupMs)) frontier.previous = frontier.current
+    frontier.current = frontier.cache.get(lookupMs)
+    frontier.error = null
+    frontier.loading = false
+    const environment = frontier.current.environments[0]
+    const ids = new Set(environment.candidates.map(candidate => candidate.policyId))
+    if (!ids.has(frontier.selectedPolicy)) frontier.selectedPolicy = environment.leaders[0] ?? null
+    return render()
+  }
+  const version = ++frontier.version
+  frontier.loading = true
+  frontier.error = null
+  render()
+  try {
+    const result = await client.run('benchmark', {settings: {lookupEnvironments: [lookupMs]}})
+    if (version !== frontier.version) return
+    frontier.previous = frontier.current
+    frontier.current = result.benchmark
+    frontier.cache.set(lookupMs, result.benchmark)
+    const environment = result.benchmark.environments[0]
+    const ids = new Set(environment.candidates.map(candidate => candidate.policyId))
+    if (!ids.has(frontier.selectedPolicy)) frontier.selectedPolicy = environment.leaders[0] ?? null
+    frontier.loading = false
+    render()
+  } catch (error) {
+    if (version !== frontier.version || /superseded|closed/i.test(error.message)) return
+    frontier.loading = false
+    frontier.error = error.message
     render()
   }
 }
@@ -415,10 +490,11 @@ async function importEvidence(file) {
     const result = await client.run('replay', {evidence: parsed})
     if (version !== state.runVersion) return
     state.loading = false
-    activateImportedEvidence(result.evidence)
+    await activateImportedEvidence(result.evidence)
     state.regression = result.regression
     if (result.evidence.challenges.length) {
       state.challengeEvidence = result.evidence
+      state.challengeIdentity = state.identity
       state.challengeRegression = result.regression
     }
     state.importStatus = {type: 'success', message: `Replay verified · ${result.evidence.candidates.length} traces reproduced.`}
@@ -442,6 +518,7 @@ function resetExperiment() {
   state.selectedEventId = null
   state.selectedOrderId = null
   state.challengeEvidence = null
+  state.challengeIdentity = null
   state.challengeRegression = null
   state.challengeSeed = 73
   state.challengeCount = 8
@@ -457,9 +534,17 @@ root.addEventListener('click', async event => {
   if (action === 'select-view') {
     event.preventDefault()
     state.view = target.dataset.view
+    if (state.view !== 'incident') state.mode = 'laboratory'
     if (!['incident', 'futures'].includes(state.view)) pausePlayback()
     render()
+    if (state.view === 'frontier' && !state.frontier.current && !state.frontier.loading)
+      runFrontier(state.frontier.lookupMs)
     return
+  }
+  if (action === 'set-mode') {
+    state.mode = target.dataset.mode
+    if (state.mode === 'theater' && state.view !== 'incident') state.view = 'incident'
+    return render()
   }
   if (action === 'run-incident') return runExperiment({play: true})
   if (action === 'boundary') {
@@ -477,13 +562,36 @@ root.addEventListener('click', async event => {
     return render()
   }
   if (action === 'run-challenge') return runChallenge()
+  if (action === 'frontier-lookup') return runFrontier(Number(target.dataset.ms))
+  if (action === 'frontier-custom-lookup') {
+    const input = root.querySelector('#frontier-custom-lookup')
+    return runFrontier(Number(input?.value))
+  }
+  if (action === 'frontier-retry') return runFrontier(state.frontier.lookupMs, {force: true})
+  if (action === 'frontier-objective') {
+    state.frontier.objective = target.dataset.objective
+    return render()
+  }
+  if (action === 'frontier-zoom') {
+    state.frontier.zoom = target.dataset.zoom
+    return render()
+  }
+  if (action === 'select-frontier-candidate') {
+    state.frontier.selectedPolicy = target.dataset.policy
+    return render()
+  }
+  if (action === 'download-frontier') {
+    if (!state.frontier.current) return
+    return downloadText('cascade-policy-benchmark.json', JSON.stringify(state.frontier.current, null, 2))
+  }
   if (action === 'use-challenge-evidence') {
     state.view = 'evidence'
     return render()
   }
   if (action === 'download-evidence') {
     const evidence = activeEvidence()
-    return downloadText(evidenceFilename(evidence), JSON.stringify(evidence, null, 2))
+    const identity = state.challengeEvidence ? state.challengeIdentity : state.identity
+    return downloadText(identity.filename, JSON.stringify(evidence, null, 2))
   }
   if (action === 'download-comparison') {
     const evidence = activeEvidence()
@@ -497,8 +605,8 @@ root.addEventListener('click', async event => {
       source ?? regressionSource(evidence), 'text/javascript')
   }
   if (action === 'copy-command') {
-    const evidence = activeEvidence()
-    const command = reproductionCommand(evidence)
+    const identity = state.challengeEvidence ? state.challengeIdentity : state.identity
+    const command = identity.command
     try {
       await copyText(command)
       state.importStatus = {type: 'success', message: 'Reproduction command copied.'}
@@ -528,6 +636,8 @@ root.addEventListener('input', event => {
   }
   if (target.id === 'challenge-seed') state.challengeSeed = Number(target.value)
   if (target.id === 'challenge-count') state.challengeCount = Number(target.value)
+  if (target.id === 'frontier-custom-lookup') state.frontier.customLookup = Number(target.value)
+  if (target.id === 'frontier-budget') state.frontier.latencyBudget = Number(target.value)
 })
 
 root.addEventListener('change', event => {
@@ -543,8 +653,18 @@ root.addEventListener('change', event => {
       {type: 'select', orderId: state.selectedOrderId})
     return syncActiveView()
   }
+  if (target.id === 'policy-select') {
+    if (!state.evidence?.candidates.some(c => c.policyId === target.value)) return
+    pausePlayback()
+    state.selectedPolicy = target.value
+    state.playbackState = state.playback.reduce(state.playbackState,
+      {type: 'select', policyId: state.selectedPolicy})
+    state.selectedEventId = defaultEvent(selectedCandidate())
+    return render()
+  }
   if (target.id === 'challenge-seed') state.challengeSeed = Number(target.value)
   if (target.id === 'challenge-count') state.challengeCount = Number(target.value)
+  if (target.id === 'frontier-budget') return render()
   if (target.id === 'evidence-file') return importEvidence(target.files?.[0])
 })
 
@@ -564,7 +684,8 @@ document.addEventListener('keydown', event => {
   const actionable = event.target.closest?.('[data-action]')
   if (actionable && (event.key === 'Enter' || event.key === ' ')) {
     event.preventDefault()
-    actionable.click()
+    if (typeof actionable.click === 'function') actionable.click()
+    else actionable.dispatchEvent(new MouseEvent('click', {bubbles: true}))
     return
   }
   if (!state.evidence || !['incident', 'futures'].includes(state.view)) return

@@ -58,3 +58,35 @@ Challenge rows now distinguish primary failure, incomplete primary execution, ch
 **Bounded benchmark:** `node lab/benchmark.mjs` evaluates all 12 legal behaviors against one primary plus 40 challenges per lookup environment. Zero-lookup leaders: `order/lookup/2` only. 700 ms lookup leader: `order/retry/1` only. The artifact is written to ignored `out/policy-benchmark.json`.
 
 **Limits:** Finite challenge seeds are not proof of universal correctness. The benchmark covers the bounded schema, not arbitrary implementations. Digests establish content identity, not source authenticity. Virtual latency is simulated time.
+
+## Phase 2.6B — decision frontier and experience architecture
+
+**Task:** Add deterministic experiment fingerprints, a conventional-search decision frontier, transparent objective profiles, factual recommendations, Theater/Laboratory presentation modes, and corrected incident information hierarchy without changing safety rules or the default engine ranking.
+
+**Implemented:** Evidence filenames now include a 12-character SHA-256 experiment fingerprint over evidence schema, engine version, behavioral scenario, policies, challenge seed and materialized challenges. The displayed replay command and downloaded filename use the same controlled identity. Pareto classification and operational, customer-experience and latency-budget objectives live in `lab/decision.mjs`; Frontier consumes worker benchmark results from `lab/benchmark-core.mjs`. The interactive SVG chart renders measured points only, groups equivalent coordinates and supplies an accessible candidate table. Lookup changes rerun the real benchmark with stale-result protection and retain a before/after comparison. Incident now has shared-state Theater and Laboratory modes, compact controls and a timeline visible near the initial viewport.
+
+**Measured validation:**
+
+- `node --test`: 58 passed, 0 failed.
+- `npm run build`: passed. Output: 0.67 kB HTML, 53.66 kB CSS (11.14 kB gzip), 99.52 kB main JS (30.26 kB gzip), 42.48 kB worker JS.
+- Production browser automation passed Theater, Laboratory, Frontier, objective switching, 0/700 ms lookup reruns, latency budget, two same-seed evidence downloads with distinct fingerprints, CLI replay of both, keyboard controls and all requested viewport overflow checks.
+- Frontier zero-latency benchmark through chart render: 356.7–877.2 ms wall-clock across local production audits.
+- `npm run benchmark`: 2,431.4 ms wall-clock including npm startup.
+
+**Objective-specific winners:**
+
+- Zero lookup, operational: `order/lookup/2`.
+- Zero lookup, customer experience: `order/lookup/1`.
+- Zero lookup, 1,600 ms budget: `order/lookup/1`.
+- 700 ms lookup, operational/customer experience/1,600 ms budget: `order/retry/1`.
+
+**Pareto-optimal measured configurations:**
+
+- Zero lookup: `order/lookup/1`, `order/lookup/2`.
+- 700 ms lookup: `order/retry/1`.
+
+**Viewport correction (Theater, before → after scene top):** 1366×768 515 → 280 px; 1440×900 477 → 292 px; 1920×1080 479 → 291 px; 390×844 1,078 → 599 px. Timeline controls now begin within the initial desktop viewport at all tested sizes; mobile playback controls sit immediately after the scene.
+
+**Screenshots:** ignored `test-results/01-theater-desktop.png` through `10-evidence-reproduction.png`, including full-page variants for major desktop and mobile views.
+
+**Limits:** Finite benchmark seeds cannot establish universal correctness. Pareto optimality is relative to virtual p95 and provider calls under the materialized workload. Provider calls are not monetary savings. No live AI proposal layer or Three.js renderer was started.

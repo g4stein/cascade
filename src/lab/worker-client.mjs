@@ -2,8 +2,11 @@ export class LabWorkerClient {
   #worker = null
   #id = 0
   #reject = null
+  #timer = null
 
   cancel(message = 'Run superseded') {
+    if (this.#timer) clearTimeout(this.#timer)
+    this.#timer = null
     if (this.#worker) {
       this.#worker.terminate()
       this.#worker = null
@@ -25,9 +28,11 @@ export class LabWorkerClient {
       const timer = setTimeout(() => {
         this.cancel('The lab exceeded its 60 second execution budget')
       }, 60_000)
+      this.#timer = timer
       worker.onmessage = ({data}) => {
         if (data.id !== id) return
         clearTimeout(timer)
+        this.#timer = null
         worker.terminate()
         if (this.#worker === worker) this.#worker = null
         this.#reject = null
@@ -36,6 +41,7 @@ export class LabWorkerClient {
       }
       worker.onerror = event => {
         clearTimeout(timer)
+        this.#timer = null
         worker.terminate()
         if (this.#worker === worker) this.#worker = null
         this.#reject = null

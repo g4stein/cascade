@@ -9,7 +9,7 @@ import {referencePolicies} from '../policies/schema.mjs'
 import {buildScenario, defaultsForScenario} from '../src/lab/scenario-builder.mjs'
 import {executeOperation} from '../src/lab/operations.mjs'
 import {replayEvidence} from '../lab/replay-core.mjs'
-import {evidenceFilename} from '../lab/evidence-file.mjs'
+import {experimentIdentity} from '../lab/evidence-file.mjs'
 import {canonical} from '../simulation/trace.mjs'
 
 const replayScript = fileURLToPath(new URL('../lab/replay.mjs', import.meta.url))
@@ -37,7 +37,7 @@ test('all ten browser configurations reproduce exactly through the displayed rep
       const result = await executeOperation('compare', {scenario, policies: referencePolicies,
         challengeSeed: config.challengeSeed, challengeCount: config.challengeCount})
       const evidence = JSON.parse(JSON.stringify(result.evidence))
-      const filename = evidenceFilename(evidence)
+      const filename = (await experimentIdentity(evidence)).filename
       writeFileSync(join(directory, filename), JSON.stringify(evidence))
       const child = spawnSync(process.execPath, [replayScript, filename], {cwd: directory, encoding: 'utf8'})
       assert.equal(child.status, 0, `${name}: ${child.stderr || child.stdout}`)

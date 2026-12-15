@@ -22,14 +22,22 @@ npm run preview -- --port 4174
 
 The static output is `dist/`. No API keys, account login or Nexus authentication files are used.
 
-## Four views
+## Five workspaces
 
 1. **Incident** — run real scenarios, change confirmation/timeout/lookup latency, trigger lost acknowledgments and worker restarts, inspect receipts and causal event chains, rewind and step through virtual time.
 2. **Futures** — synchronized playback of Fresh Key, Extended Timeout, Stable Idempotency and Reconciliation with actual verifier findings, metrics, ranking and elimination reasons.
 3. **Challenges** — freeze the four policy configurations, generate independent cases with seed 73 or a new/custom seed, execute all candidates, and show the primary-to-combined winner transition.
-4. **Evidence** — inspect scenario contracts, policy configurations, trace and scheduler-evidence digests, invariant failures, counterexamples and measured virtual metrics. Export full evidence, comparison JSON and regression tests; import supported evidence for verified replay.
+4. **Frontier** — evaluate all twelve bounded policy behaviors against identical primary and challenge workloads, inspect the discrete Pareto frontier, switch among operational, customer-experience and latency-budget objectives, and compare 0 ms, 700 ms or custom lookup environments.
+5. **Evidence** — inspect scenario contracts, policy configurations, experiment fingerprints, trace and scheduler-evidence digests, invariant failures, counterexamples and measured virtual metrics. Export full evidence, comparison JSON and regression tests; import supported evidence for verified replay.
 
 The interface never substitutes hardcoded results. Scene state, receipts, policy metrics, findings and rankings come from recorded events and the independent verifier.
+
+Incident supports two shared-state presentation modes:
+
+- **Theater** — compact scene-first incident experience with immediate action and playback.
+- **Laboratory** — full controls, causal inspector, advanced fault settings and technical comparison.
+
+Switching modes preserves the selected scenario, candidate, results and virtual time.
 
 ## Tests and browser validation
 
@@ -57,7 +65,7 @@ Download the experiment from the Evidence view, place the generated JSON file in
 node lab/replay.mjs "./cascade-evidence-last-ticket-42-c73-8.json"
 ```
 
-Replay reconstructs the scenario, policies, challenge inputs, events, scheduler task evidence, verdicts, rankings and digests. It rejects any mismatch. The filename is derived from controlled scenario metadata, and paths containing spaces are supported by the quoted command.
+Replay reconstructs the scenario, policies, challenge inputs, events, scheduler task evidence, verdicts, rankings and digests. It rejects any mismatch. Filenames contain a 12-character prefix of a SHA-256 experiment fingerprint derived from engine version, behavioral scenario, policies and materialized challenges. Paths containing spaces are supported by the quoted command.
 
 Evidence schema 4 includes independently verifiable scheduler task records. Schema 3 evidence remains explicitly replayable in legacy mode without scheduler-task validation. A digest establishes content identity; it does not establish source authenticity.
 
@@ -95,10 +103,12 @@ Documented settings:
 
 This is the conventional bounded-search baseline for future AI proposal comparisons.
 
+The Frontier workspace uses the same worker benchmark infrastructure. It does not reimplement the engine in the visual layer.
+
 Phase 2.6A uses scenario schema 2, evidence schema 4 and engine `2.1.0`. Scenario-v1 inputs are upgraded with explicit `lookupMs: 0`; evidence schema 2 is rejected, and schema 3 has explicit legacy replay handling.
 
 The original Phase 1 SVG prototype remains available in Git history and its legacy files (`engine.mjs`, `ui.mjs`, `replay.mjs`, `test.mjs`) remain in the repository for compatibility and baseline tests.
 
 ## Provenance and limits
 
-All payments and workloads are simulated. Virtual milliseconds are simulated time, not wall-clock performance. The four repair policies are fixed declarative references, not live AI-generated repairs. Finite scenario testing cannot prove production reliability. Development used ChatGPT Codex assistance; Nexus routing and account usage were not verified in this session. No Nexus statistics, savings or model attribution are claimed. See [AGENTS.md](AGENTS.md), [Architecture](docs/ARCHITECTURE.md), [Simulation](docs/SIMULATION.md), [Verification](docs/VERIFICATION.md), [Reproduction](docs/REPRODUCTION.md), and the [build log](docs/NEXUS-BUILD-LOG.md).
+All payments and workloads are simulated. Virtual milliseconds are simulated time, not wall-clock performance. Provider calls are operation counts, not monetary estimates. The twelve bounded configurations are reference behaviors, not live AI-generated repairs. Finite scenario testing cannot prove production reliability. Development used ChatGPT Codex assistance; Nexus routing and account usage were not verified in this session. No Nexus statistics, savings or model attribution are claimed. See [AGENTS.md](AGENTS.md), [Architecture](docs/ARCHITECTURE.md), [Simulation](docs/SIMULATION.md), [Verification](docs/VERIFICATION.md), [Decision Frontier](docs/DECISION.md), [Reproduction](docs/REPRODUCTION.md), and the [build log](docs/NEXUS-BUILD-LOG.md).
