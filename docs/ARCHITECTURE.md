@@ -1,17 +1,37 @@
 # Architecture
 
+## Simulation and evidence core
+
 | Module | Responsibility |
 |---|---|
-| `simulation/scheduler.mjs`, `kernel.mjs` | Binary-heap scheduler and checkout state machine |
-| `simulation/trace.mjs` | Immutable event records, canonical JSON and Web Crypto SHA-256 |
-| `scenarios/` | Strict data schema, fixture construction and seeded workload materialization |
-| `providers/` | Separate inventory ownership and append-only payment ledger |
-| `policies/schema.mjs` | Validated policy language and four reference candidates |
-| `verifier/` | Independent schema, causal and invariant checks over scenario and evidence |
-| `lab/` | Tournament, evidence replay, counterexample reduction, regression export and playback |
+| `simulation/scheduler.mjs`, `kernel.mjs` | Binary-heap virtual scheduler, checkout state machine and scheduled lookup operations |
+| `simulation/trace.mjs` | Immutable event records, canonical JSON, engine version and SHA-256 |
+| `scenarios/` | Strict schema v2, Phase 2 v1 migration, fixtures and seeded workload generation |
+| `providers/` | Independent inventory ownership and append-only payment ledger |
+| `policies/schema.mjs` | Validated data-only policy language and four reference candidates |
+| `verifier/` | Independent schema, causal, invariant, completion and latency checks |
+| `lab/` | Tournament, replay, counterexample reduction, regression generation and playback reducer |
 
-`simulate(scenario, policy)` is synchronous and browser/Node portable. `verify(scenario, execution)` imports no simulator or policy implementation. The scenario is the contract; a candidate cannot change it. The Node CLI is only a host for file I/O and measuring real computation time.
+`simulate(scenario, policy)` and `verify(scenario, execution)` remain portable ES modules. The verifier imports no simulator or policy implementation. Scenario v1 inputs are normalized to schema 2 with `provider.lookupMs = 0`; evidence schema 3 is tied to engine `2.1.0`. Older evidence is rejected explicitly.
 
-The next AI integration should accept only the object validated by `validatePolicy`: a version and ID, `keyMode` (`attempt` or `order`), integer `timeoutMultiplier` (1–4), and `recovery` (`retry` or `lookup`, the latter requires order keys). No executing model-generated source, tools, ledger mutation or verifier changes. Give agents a training scenario and counterexample, freeze proposals, then evaluate with a separately held seed or fixture set. Integrate through an explicitly verified Nexus connection and log provenance separately from public evidence.
+## Browser integration
 
-`lab/playback.mjs` exposes `playback(executions)` → `{initial, reduce, view}`. Actions are `play`, `pause`, `advance {ms}`, `step {direction}`, `seek {ms}`, `inspect {eventId}`, and `select {policyId?, orderId?, buyerId?}`. Every policy shares a virtual clock; exact event stepping clips only the focused timeline when several events share a timestamp. The renderer supplies elapsed virtual time. Seat owners, charges, tickets and selected history are derived from the trace. Phase 2 has no 3D rendering or browser UI migration.
+| Layer | Module |
+|---|---|
+| Worker protocol | `src/lab/lab-worker.mjs`, `src/lab/operations.mjs` |
+| Cancellation and stale-run protection | `src/lab/worker-client.mjs` |
+| Application state and controls | `src/app.mjs` |
+| Scenario controls | `src/lab/scenario-builder.mjs` |
+| Replaceable architectural renderer | `src/ui/scene.mjs` |
+| Timeline and causal inspector | `src/ui/timeline.mjs`, `src/ui/inspector.mjs` |
+| Product views | `src/views/incident.mjs`, `futures.mjs`, `challenges.mjs`, `evidence.mjs` |
+
+Every comparison runs in a module Web Worker. Starting a new run terminates the previous worker, so stale results cannot overwrite newer state. Simulation and comparison never execute on the UI thread. Application state, playback state and visual representation are separate; playback animation advances only the virtual clock, and the renderer reconstructs state from visible trace records.
+
+The Phase 2 playback reducer is the sole timeline authority. It supports play/pause, exact event stepping, seeking, policy selection, order selection and inspection. The scene consumes visible events, charge and ticket projections, and selected identifiers. It has no timer, payment or verifier logic. Phase 4 can replace `scene.mjs` with Three.js without changing the simulation or evidence layers.
+
+## Evidence boundary
+
+Exports contain schema version, engine version, frozen scenario, policy configurations, challenge inputs, complete executions, independent verdicts, digests and counterexamples. Imports are limited to 12 MB in the browser, parsed as JSON, validated by `lab/replay-core.mjs`, recomputed in the worker and compared canonically. Imported verdicts are never trusted directly. CLI replay uses the same core.
+
+No live AI provider integration exists in Phase 2.5. A future constrained proposal layer should emit only the validated policy object, then use the existing freeze-and-compare boundary.

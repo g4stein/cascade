@@ -14,3 +14,24 @@
 **Provenance and limits:** ChatGPT Codex assisted implementation and testing. Nexus routing, usage, model identities, credits, registration and savings were not verified in this session; no claims are made about them. No live model wrote repairs in the lab. Reference policies, public generated cases and simulated outcomes are not measurements of real payment systems. Account/dashboard proof remains private.
 
 **Submission connection:** The reproducible demo is to trigger the duplicate charge, show the apparent timeout fix winning the first incident, then replay an independent challenge set that eliminates it. Next, verify Nexus-connected Codex separately and record a genuine constrained-policy contribution for the submission.
+
+## Phase 2.5 — interactive laboratory
+
+**Task:** Replace the Phase 1 interface with a premium browser laboratory backed by the Phase 2 engine, comparison, verifier and playback modules, while preserving the deterministic CLI and legacy files.
+
+**Implemented:** Vite application and module worker boundary; incident, futures, challenges and evidence views; custom SVG theater; event-driven receipts and request tokens; synchronized timeline controls; causal inspector; scenario controls; fixed-policy comparison cards; seed-73 and generated challenges; evidence export/import with verified replay; regression export; responsive layouts and reduced-motion support.
+
+**Engineering decisions:** Vite was adopted for development, worker bundling and static production output; React was not added. Each comparison terminates the previous worker before starting, preventing stale results. The browser imports the same runner, verifier, replay core and playback reducer used by Node. Scenario schema was advanced to 2, evidence schema to 3 and engine version to `2.1.0`. Provider lookup latency is now scheduled virtual work with explicit restart and terminal-state handling. Phase 2 scenario-v1 inputs migrate with zero lookup latency; older evidence is rejected.
+
+**Tests performed:**
+
+- `node --test`: 40 passed, 0 failed. Added lookup latency, restart-in-flight lookup, schema migration, ranking-change, seed-73 reversal, policy-switch synchronization and browser-safe evidence replay tests.
+- `npm run build`: succeeded with Vite 7.3.8 and relative asset paths. Output: 0.67 kB HTML, 39.80 kB CSS (8.75 kB gzip), 73.96 kB main JS (22.41 kB gzip), 35.83 kB worker JS.
+- `node tests/browser.mjs` against the production preview: passed incident playback, duplicate-charge receipts, stable-key behavior, restart/end reconstruction, 1,000/1,001 boundary controls, futures, challenge execution, evidence download/import validation, and all requested viewport overflow checks.
+- Measured flash-sale comparison through worker completion to aggregate render: 769.2–832.9 ms wall-clock across the local production-preview audits. This is a local integration observation, not a benchmark or provider performance claim.
+
+**Browser validation:** Chromium headless via Playwright. Representative screenshots were generated under ignored `test-results/`: `01-incident.png`, `02-duplicate-charge.png`, `03-futures.png`, `04-challenge.png`, `05-evidence.png`, `06-mobile.png`.
+
+**Known limitations:** The scene is a lightweight SVG miniature, not the Phase 4 Three.js city. The four policies remain fixed references. Lookup latency is deterministic. Flash-sale visual aggregation is intentionally bounded to 100 seat cells plus selected transaction inspection. Imported evidence is limited to 12 MB and schema 3. No live AI proposal layer, authentication, real payments or production infrastructure exists.
+
+**Remaining integration:** Connect a verified Nexus-routed proposal workflow that emits only validated policy data, then evaluate proposals through the existing freeze/worker/verifier boundary. Verify Nexus account activity separately before making any attribution or usage claim.

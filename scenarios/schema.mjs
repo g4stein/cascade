@@ -20,9 +20,14 @@ export const snapshot = x => freeze(structuredClone(x))
 
 export function validateScenario(s) {
   const fail = message => { throw new Error(`Invalid scenario: ${message}`) }
+  if (s?.schemaVersion === 1 && isObject(s.provider) &&
+      Object.keys(s.provider).length === 5 && Object.hasOwn(s.provider, 'lookup')) {
+    // Phase 2 scenarios implicitly used an instantaneous durable lookup.
+    s = {...s, schemaVersion: 2, provider: {...s.provider, lookupMs: 0}}
+  }
   if (!exact(s, ['schemaVersion', 'id', 'description', 'seed', 'timeUnit', 'buyerCount', 'seatCount',
     'seats', 'orders', 'provider', 'client', 'requirements', 'faults', 'limits']) ||
-    s.schemaVersion !== 1 || s.timeUnit !== 'ms' || !id(s.id) ||
+    s.schemaVersion !== 2 || s.timeUnit !== 'ms' || !id(s.id) ||
     typeof s.description !== 'string' || !s.description.trim() || s.description.length > 300 ||
     !integer(s.seed, 0, 0xffffffff)) fail('header or version')
   if (!list(s.seats, 1000) || !s.seats.length || s.seatCount !== s.seats.length ||
@@ -39,9 +44,9 @@ export function validateScenario(s) {
     preceding = o.atMs
   }
   const {provider: p, client: c, requirements: r, limits: l, faults: f} = s
-  if (!exact(p, ['processMs', 'ackMs', 'retryAckMs', 'atomicKeys', 'lookup']) ||
+  if (!exact(p, ['processMs', 'ackMs', 'retryAckMs', 'atomicKeys', 'lookup', 'lookupMs']) ||
       !ms(p.processMs) || !p.processMs || !ms(p.ackMs) || !ms(p.retryAckMs) ||
-      typeof p.atomicKeys !== 'boolean' || typeof p.lookup !== 'boolean') fail('provider')
+      typeof p.atomicKeys !== 'boolean' || typeof p.lookup !== 'boolean' || !ms(p.lookupMs)) fail('provider')
   if (!exact(c, ['timeoutMs', 'retryBudget']) || !ms(c.timeoutMs) || !c.timeoutMs ||
       !integer(c.retryBudget, 0, 5)) fail('client defaults')
   if (!exact(r, ['deadlineMs', 'requireAck']) || !ms(r.deadlineMs) || !r.deadlineMs ||

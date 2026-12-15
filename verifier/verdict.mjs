@@ -139,16 +139,24 @@ export function verify(contract, evidence) {
         fail('Protocol', 'Restart was not scheduled in the contract', [e])
       restartSeen.add(key)
     } else if (e.type === 'LookupRequested') {
-      count(e, ['LookupResult'], 1, 'Lookup needs exactly one response')
+      count(e, ['LookupResult', 'LookupLost'], 1, 'Lookup needs exactly one response')
     } else if (e.type === 'LookupResult') {
       const c = charges.get(e.chargeId)
-      if (p?.virtualMs !== e.virtualMs ||
+      if (p?.virtualMs + s.provider.lookupMs !== e.virtualMs ||
           (!s.provider.lookup ? e.payload.outcome !== 'unsupported' || e.chargeId !== null :
             e.payload.outcome === 'found' ? c?.orderId !== o.id :
               e.payload.outcome !== 'not-found' || e.chargeId !== null ||
               (grouped.get(o.id) ?? []).some(x => x.type === 'PaymentCommitted' && x.sequence < e.sequence))) {
         fail('Protocol', 'Lookup result does not match provider capabilities or recorded charges', [e, c])
       }
+    } else if (e.type === 'LookupLost') {
+      const restart = s.faults.some(f => f.type === 'restart' && f.orderId === o.id &&
+        f.atMs > p?.virtualMs && f.atMs <= e.virtualMs)
+      const terminal = (grouped.get(o.id) ?? []).some(x => ['TicketIssued', 'OrderDeclined'].includes(x.type) &&
+        x.sequence < e.sequence)
+      if ((e.payload.reason === 'restart' ? !restart : !terminal) ||
+          e.virtualMs !== p?.virtualMs + s.provider.lookupMs)
+        fail('Protocol', 'Lookup loss is not justified by worker or order state', [e])
     } else if (e.type === 'TicketIssued') {
       const charge = charges.get(e.chargeId)
       if (!charge || charge.orderId !== o.id || charge.seatId !== e.seatId || charge.entityId !== e.entityId)

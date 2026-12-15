@@ -1,6 +1,6 @@
 import {snapshot} from '../scenarios/schema.mjs'
 
-export const ENGINE_VERSION = '2.0.0'
+export const ENGINE_VERSION = '2.1.0'
 
 // Sorted object keys; preserve array order. Only JSON data is accepted by the evidence contract.
 export function canonical(value) {

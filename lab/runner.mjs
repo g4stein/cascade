@@ -34,7 +34,7 @@ function compareScore(a, b) {
   return 0
 }
 
-export async function compare(scenario, proposals = referencePolicies, challenges = []) {
+export async function compare(scenario, proposals = referencePolicies, challenges = [], metadata = {}) {
   if (!Array.isArray(proposals) || proposals.length > 16 || !Array.isArray(challenges) ||
       challenges.length > 32) throw new Error('Invalid comparison size')
   const primary = validateScenario(scenario), holdouts = challenges.map(validateScenario)
@@ -59,6 +59,7 @@ export async function compare(scenario, proposals = referencePolicies, challenge
     if (i === 0 || compareScore(e.score, eligible[i - 1].score) !== 0) rank = i + 1
     return {policyId: e.id, rank, score: e.score.map(n => Number.isFinite(n) ? (n || 0) : null)}
   })
-  return freeze({schemaVersion: 2, engineVersion: ENGINE_VERSION, scenario: primary, policies, challenges: holdouts,
+  return freeze({schemaVersion: 3, engineVersion: ENGINE_VERSION, challengeSeed: metadata.challengeSeed ?? null,
+    scenario: primary, policies, challenges: holdouts,
     candidates, ranking, leaders, outcome: !leaders.length ? 'NO_ACCEPTABLE_REPAIR' : leaders.length === 1 ? 'WINNER' : 'TIE'})
 }

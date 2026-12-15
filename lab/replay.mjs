@@ -1,17 +1,8 @@
 import {readFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {ENGINE_VERSION, canonical} from '../simulation/trace.mjs'
-import {compare} from './runner.mjs'
-
-export async function replay(evidence) {
-  if (evidence?.schemaVersion !== 2 || evidence.engineVersion !== ENGINE_VERSION ||
-      !Array.isArray(evidence.policies) || !Array.isArray(evidence.challenges))
-    throw new Error('Unsupported evidence version or invalid evidence envelope')
-  const actual = await compare(evidence.scenario, evidence.policies, evidence.challenges)
-  if (canonical(actual) !== canonical(evidence)) throw new Error('Evidence mismatch: recomputed result differs')
-  return actual
-}
+import {replayEvidence} from './replay-core.mjs'
+export const replay = replayEvidence
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {

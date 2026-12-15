@@ -5,7 +5,7 @@ import {validatePolicy} from '../policies/schema.mjs'
 import {paymentProvider} from '../providers/payment.mjs'
 import {inventory} from '../providers/inventory.mjs'
 
-const priority = {arrival: 0, restart: 1, process: 2, reply: 3, timeout: 4}
+const priority = {arrival: 0, restart: 1, process: 2, reply: 3, timeout: 4, lookup: 5}
 const LIMIT = Symbol('trace event limit')
 
 export function simulate(input, proposal) {
@@ -117,12 +117,22 @@ export function simulate(input, proposal) {
         const timer = emit('Timeout', order, parent, {}, data.attemptId)
         if (policy.recovery === 'lookup') {
           const lookup = emit('LookupRequested', order, timer)
-          const {outcome, charge} = provider.lookup(order.id)
-          const result = emit('LookupResult', order, lookup, {outcome}, null, charge?.id)
-          if (charge) { confirm(s, result, charge.id); continue }
+          schedule(t + config.lookupMs, 'lookup', order, lookup,
+            {attemptId: data.attemptId, epoch: data.epoch})
+          continue
         }
         if (s.attempts <= client.retryBudget) request(s, timer)
         else emit('RetryExhausted', order, timer)
+      } else if (task.type === 'lookup') {
+        if (s.terminal || data.epoch !== s.epoch) {
+          emit('LookupLost', order, parent, {reason: s.terminal ? 'terminal' : 'restart'})
+          continue
+        }
+        const {outcome, charge} = provider.lookup(order.id)
+        const result = emit('LookupResult', order, parent, {outcome}, null, charge?.id)
+        if (charge) { confirm(s, result, charge.id); continue }
+        if (s.attempts <= client.retryBudget) request(s, result)
+        else emit('RetryExhausted', order, result)
       }
     }
   } catch (error) {

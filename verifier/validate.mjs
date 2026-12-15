@@ -29,6 +29,7 @@ const spec = {
   WorkerRestarted: [['SeatReserved'], {epoch: positive}],
   LookupRequested: [['Timeout'], {}],
   LookupResult: [['LookupRequested'], {outcome: any('found', 'unsupported', 'not-found')}, null, 'optional'],
+  LookupLost: [['LookupRequested'], {reason: any('restart', 'terminal')}],
   RetryExhausted: [['Timeout'], {}],
   TicketIssued: [['ResponseReceived', 'LookupResult'], {}, 'optional', 'required'],
   OrderDeclined: [['ResponseReceived'], {}, 'required'],
@@ -41,11 +42,11 @@ const priorities = {
   RunStarted: [0], RunEnded: [255], OrderArrived: [0], SeatReserved: [0], ReservationRejected: [0],
   PaymentRequested: [0, 4], WorkerRestarted: [1], PaymentCommitted: [2], PaymentReused: [2],
   PaymentRejected: [2], ResponseDispatched: [2], ResponseLost: [2, 3], ResponseReceived: [3],
-  Timeout: [4], LookupRequested: [4], LookupResult: [4], RetryExhausted: [4], TicketIssued: [3, 4],
+  Timeout: [4], LookupRequested: [4], LookupResult: [5], LookupLost: [5], RetryExhausted: [4], TicketIssued: [3, 5],
   OrderDeclined: [3], ReservationReleased: [3]
 }
 const crossAction = new Set(['OrderArrived', 'WorkerRestarted', 'PaymentCommitted', 'PaymentReused',
-  'PaymentRejected', 'ResponseReceived', 'Timeout', 'RunEnded'])
+  'PaymentRejected', 'ResponseReceived', 'Timeout', 'LookupResult', 'LookupLost', 'RunEnded'])
 
 export function validateTrace(scenario, evidence, fail) {
   const events = evidence?.events

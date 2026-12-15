@@ -1,18 +1,16 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>CASCADE / The last ticket</title>
-<style>
-*{box-sizing:border-box}body{background:#111716;color:#f7f1e2;font:16px system-ui;margin:0}main{max-width:1180px;margin:auto;padding:22px 4%}header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #374441;padding-bottom:18px}b{letter-spacing:3px}small,label,.mono{font:12px monospace;letter-spacing:1px;color:#b0c0b9}em{color:#ff966d;font-style:normal}h1{font:clamp(40px,6vw,76px)/1 Georgia;margin:24px 0 10px;letter-spacing:-2px}p{color:#b8c4bc;margin:0 0 24px}button{font:inherit;font-size:14px;color:inherit;cursor:pointer;background:#25302e;border:1px solid #40514b;padding:10px 14px;border-radius:7px}button:hover,button[aria-pressed=true]{border-color:#f9bb81;color:#ffcf9d}#play{background:#ffac78;color:#171e1c;font-weight:700}.grid{display:grid;grid-template-columns:1.45fr 1fr;gap:16px}section{border:1px solid #384740;border-radius:14px;padding:20px;background:#18211f;min-width:0}svg{display:block;width:100%}input{accent-color:#ffab75;cursor:pointer}input[type=range]{width:100%;margin:16px 0}#logs{min-height:245px}#logs button{display:flex;width:100%;justify-content:space-between;font:13px monospace;border:0;padding:9px 5px;border-radius:3px;background:transparent}#logs button:hover{background:#35433e}#logs button.dim{opacity:.46}h2{font:30px Georgia;margin:12px 0}#policies{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}#policies button{text-align:left;padding:16px}strong{display:block;margin-top:7px;font-size:17px}.ok{color:#94e3bb}.bad{color:#ffa186}footer{padding:12px 0;color:#acbcb6;font-size:13px} @media(max-width:720px){.grid,#policies{grid-template-columns:1fr}section{padding:14px}#logs{min-height:0}#policies button{padding:10px}strong{display:inline;margin-left:10px}}
-</style>
-<main><header><b><em>///</em> CASCADE</b><small>01 / CHECKOUT LAB</small><button id=save>Export trace ↓</button></header>
-<h1>The last ticket<span style="color:#ffa76f">.</span></h1><p>One buyer. One seat. Can a late reply cause a second charge?</p>
-<div class=grid><section><div class=line><small>ORPHEUM / B12</small><small id=clock></small></div>
-<svg viewBox="0 0 560 305" role=img aria-label="Theater seats with B12 highlighted and a slip for each charge"><defs><radialGradient id=light><stop stop-color="#bd7746" stop-opacity=".24"/><stop offset="1" stop-color="#bd7746" stop-opacity="0"/></radialGradient></defs>
-<ellipse cx="280" cy="95" rx="265" ry="162" fill="url(#light)"/><path d="M106 34 Q280 -6 454 34" fill="none" stroke="#ffbb7e" stroke-width="3"/><text x="280" y="38" text-anchor="middle" fill="#edba8e" font-size="11" letter-spacing="5">STAGE</text><g id=seats></g><g id=slips></g></svg>
-<div class=line><button id=play>↺ Replay sale</button><small id=now></small></div>
-<input id=time aria-label="Replay position" type=range min=0 step=1>
-<div class=line><label for=delay>FIRST REPLY</label><em id=ms></em></div>
-<input id=delay type=range min=100 max=3000 value=1500 step=1>
-<div class=line><button id=tie>1,000 ms</button><button id=late>1,001 ms</button><label><input id=drop type=checkbox> LOSE REPLY</label></div></section>
-<section><div class=line><small>ORDER O42 / LEDGER</small><small id=count></small></div><h2 id=status aria-live=polite></h2><div id=logs></div><p id=why></p><small>Select an event to rewind.</small></section></div>
-<div class=line style="margin-top:24px"><b>Compare policies</b><small>FULL RUN RESULTS</small></div><div id=policies></div>
-<footer>Local simulation · Virtual milliseconds · One retry · Fixed policies · No real payments</footer></main>
-<script type=module src="ui.mjs"></script></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101719">
+  <meta name="description" content="CASCADE is a deterministic checkout incident laboratory. Break it here, before it breaks out there.">
+  <title>CASCADE — The Last Ticket</title>
+</head>
+<body>
+  <div id="app">
+    <noscript>CASCADE requires JavaScript for deterministic simulation playback.</noscript>
+  </div>
+  <script type="module" src="/src/main.mjs"></script>
+</body>
+</html>

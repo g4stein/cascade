@@ -1,32 +1,71 @@
 # CASCADE — Break it here. Before it breaks out there.
 
-CASCADE is a deterministic checkout incident lab. Run the same workload against four constrained repair policies, test survivors on generated cases, and export replayable evidence and regression tests. All payments are simulated.
+CASCADE is an interactive incident laboratory for checkout developers. It runs a deterministic simulated payment failure, exposes the causal trace, compares four fixed repair policies, challenges the winner with generated cases, and exports reproducible evidence. No real payment or external model call is made.
 
-## Run Phase 2 locally
+## Start on Windows
 
-Use Node 22+. No dependencies, network calls, credentials, or API keys are needed.
+Use Node 22+ and PowerShell:
 
-```text
+```powershell
+npm install
+npm run dev
+```
+
+Open `http://127.0.0.1:4173/`. The application starts with the Last Ticket at a 1,001 ms acknowledgment and plays the actual Phase 2 execution.
+
+Production build and local preview:
+
+```powershell
+npm run build
+npm run preview -- --port 4174
+```
+
+The static output is `dist/`. No API keys, account login or Nexus authentication files are used.
+
+## Four views
+
+1. **Incident** — run real scenarios, change confirmation/timeout/lookup latency, trigger lost acknowledgments and worker restarts, inspect receipts and causal event chains, rewind and step through virtual time.
+2. **Futures** — synchronized playback of Fresh Key, Extended Timeout, Stable Idempotency and Reconciliation with actual verifier findings, metrics, ranking and elimination reasons.
+3. **Challenges** — freeze the four policy configurations, generate independent cases with seed 73 or a new/custom seed, execute all candidates, and show the primary-to-combined winner transition.
+4. **Evidence** — inspect scenario contracts, policy configurations, canonical trace digests, invariant failures, counterexamples and measured virtual metrics. Export full evidence, comparison JSON and regression tests; import supported evidence for verified replay.
+
+The interface never substitutes hardcoded results. Scene state, receipts, policy metrics, findings and rankings come from recorded events and the independent verifier.
+
+## Tests and browser validation
+
+```powershell
 node --test
+npx playwright install chromium
+npm run dev -- --port 4173
+npm run test:browser
+```
+
+To validate a production preview instead:
+
+```powershell
+$env:CASCADE_URL = 'http://127.0.0.1:4174/'
+npm run test:browser
+```
+
+Browser review screenshots are written to ignored `test-results/`.
+
+## Phase 2 CLI
+
+The deterministic engine remains usable without the browser:
+
+```powershell
 node lab/demo.mjs
 node lab/demo.mjs --scenario last-ticket
 node lab/demo.mjs --scenario flash-sale --seed 42
 node lab/demo.mjs --compare
-node lab/replay.mjs out/last-ticket-42.json
-```
-
-To see why a fix that wins on one incident can fail elsewhere:
-
-```text
 node lab/demo.mjs --scenario last-ticket --holdout-seed 73 --regression
 node lab/replay.mjs out/last-ticket-42-holdout-73.json
-node --test out/last-ticket-42-holdout-73.regression.mjs
 ```
 
-Artifacts go in ignored `out/`. Keep the generated regression module there, or adjust its relative imports. In the seed-73 example, Extended Timeout wins the primary incident but fails four of eight holdouts. Stable Idempotency and Reconciliation both pass eight of eight; Reconciliation ranks first on the combined workload. The seed is a public reproducibility example, not a secret benchmark.
+Phase 2.5 uses scenario schema 2, evidence schema 3 and engine `2.1.0`. Phase 2 scenario-v1 inputs are upgraded with explicit `lookupMs: 0`; old evidence schema 2 is rejected rather than silently reinterpreted. Lookup now traverses the deterministic scheduler at a validated provider latency.
 
-## Original browser demo
+The original Phase 1 SVG prototype remains available in Git history and its legacy files (`engine.mjs`, `ui.mjs`, `replay.mjs`, `test.mjs`) remain in the repository for compatibility and baseline tests.
 
-Run `python3 -m http.server 8080 --bind 127.0.0.1` (or `python -m http.server 8080 --bind 127.0.0.1` on Windows), then open `http://127.0.0.1:8080/`. Buyer 042 requests seat B12. Change the first acknowledgment from 1,000 to 1,001 ms and watch an extra charge appear. Select a ledger row to rewind. The UI intentionally still uses the baseline engine and v1 export; replay its file with `node replay.mjs /path/to/cascade.json`. Phase 2 evidence uses the separate `lab/replay.mjs` command.
+## Provenance and limits
 
-See [Architecture](docs/ARCHITECTURE.md), [Simulation](docs/SIMULATION.md), [Verification](docs/VERIFICATION.md), and the [build log](docs/NEXUS-BUILD-LOG.md). The four policies are hand-defined references, not live AI repairs. Development used ChatGPT Codex assistance; Nexus routing was not verified in this session. See [AGENTS.md](AGENTS.md) for the competition checklist.
+All payments and workloads are simulated. The four repair policies are fixed declarative references, not live AI-generated repairs. Development used ChatGPT Codex assistance; Nexus routing and account usage were not verified in this session. No Nexus statistics, savings or model attribution are claimed. See [AGENTS.md](AGENTS.md), [Architecture](docs/ARCHITECTURE.md), [Simulation](docs/SIMULATION.md), [Verification](docs/VERIFICATION.md), and the [build log](docs/NEXUS-BUILD-LOG.md).

@@ -84,3 +84,18 @@ test('pure timeline controls rewind, inspect and synchronize policy projections'
   const selected = p.reduce(pause, {type: 'select', orderId: 'unknown', buyerId: '042'})
   assert.deepEqual(p.view(selected).map(t => t.selectedEvents.length), [0, 0])
 })
+
+test('switching policies preserves shared virtual time and projects each branch independently', () => {
+  const s = fixture()
+  const tracks = referencePolicies.map(policy => simulate(s, policy))
+  const p = playback(tracks)
+  let state = p.reduce(p.initial, {type: 'seek', ms: 1150})
+  state = p.reduce(state, {type: 'select', policyId: 'stable'})
+  const synchronized = p.view(state)
+  assert.equal(state.policyId, 'stable')
+  assert.deepEqual(synchronized.map(t => t.virtualMs), [1150, 1150, 1150, 1150])
+  assert.deepEqual(synchronized.map(t => t.charges.length), [2, 1, 1, 1])
+  state = p.reduce(state, {type: 'step', direction: -1})
+  assert.ok(state.virtualMs <= 1150)
+  assert.equal(p.view(state).find(t => t.policyId === 'stable').charges.length, 1)
+})

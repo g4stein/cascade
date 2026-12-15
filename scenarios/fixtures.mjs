@@ -11,17 +11,20 @@ const descriptions = {
   restart: 'Checkout loses its in-flight callback and timer after provider commit.',
   decline: 'The provider permanently declines the payment.',
   contention: 'Two orders request the same seat at the same time.',
+  'slow-lookup': 'Reconciliation waits on a slow provider lookup after timeout.',
   'flash-sale': 'One thousand buyers request one hundred seats; arrivals and preferences are seeded.'
 }
 export const fixtureNames = Object.freeze(Object.keys(descriptions))
 
-export function fixture(name = 'last-ticket', {seed = 42, confirmationMs = 1500} = {}) {
+export function fixture(name = 'last-ticket', {seed = 42, confirmationMs, lookupMs} = {}) {
   if (!Object.hasOwn(descriptions, name)) throw new Error(`Unknown scenario: ${name}`)
+  confirmationMs ??= name === 'slow-lookup' ? 2000 : 1500
   if (!ms(confirmationMs) || confirmationMs < 100) throw new Error('Invalid first confirmation time')
+  if (lookupMs !== undefined && !ms(lookupMs)) throw new Error('Invalid lookup latency')
   const order = {id: 'O42', buyerId: '042', seatId: 'B12', atMs: 0, amountMinor: 2500}
   const {seats, orders} = name === 'flash-sale' ? saleWorkload(seed) :
     {seats: ['B12'], orders: name === 'contention' ? [order, {...order, id: 'O43', buyerId: '043'}] : [order]}
-  const ackMs = name === 'last-ticket' ? confirmationMs - 100 : 200
+  const ackMs = ['last-ticket', 'slow-lookup'].includes(name) ? confirmationMs - 100 : 200
   const faults = {
     delayed: [{type: 'delay', orderId: order.id, attempt: 1, delayMs: 1950}],
     lost: [{type: 'drop', orderId: order.id, attempt: 1}],
@@ -31,9 +34,10 @@ export function fixture(name = 'last-ticket', {seed = 42, confirmationMs = 1500}
     decline: [{type: 'decline', orderId: order.id}]
   }
   return validateScenario({
-    schemaVersion: 1, id: name, description: descriptions[name], seed, timeUnit: 'ms',
+    schemaVersion: 2, id: name, description: descriptions[name], seed, timeUnit: 'ms',
     buyerCount: orders.length, seatCount: seats.length, seats, orders,
-    provider: {processMs: 100, ackMs, retryAckMs: 100, atomicKeys: true, lookup: true},
+    provider: {processMs: 100, ackMs, retryAckMs: 100, atomicKeys: true, lookup: true,
+      lookupMs: lookupMs ?? (name === 'slow-lookup' ? 650 : 0)},
     client: {timeoutMs: 1000, retryBudget: 1}, requirements: {deadlineMs: 2500,
       requireAck: ['healthy', 'duplicate', 'contention', 'flash-sale'].includes(name)},
     faults: faults[name] ?? [], limits: {maxVirtualMs: 15_000, maxEvents: 40_000}

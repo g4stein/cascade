@@ -18,13 +18,14 @@ try {
   } else {
     if (values.compare && values.scenario) throw new Error('Use either --compare or --scenario')
     const seed = seedOf(values.seed ?? '42')
-    const holdouts = values['holdout-seed'] === undefined ? [] : challengeFixtures(seedOf(values['holdout-seed']))
+    const holdoutSeed = values['holdout-seed'] === undefined ? null : seedOf(values['holdout-seed'])
+    const holdouts = holdoutSeed === null ? [] : challengeFixtures(holdoutSeed)
     const out = new URL('../out/', import.meta.url)
     await mkdir(out, {recursive: true})
     for (const name of values.compare ? fixtureNames : [values.scenario ?? 'last-ticket']) {
       const scenario = fixture(name, {seed})
       const start = performance.now()
-      const evidence = await compare(scenario, undefined, holdouts)
+      const evidence = await compare(scenario, undefined, holdouts, {challengeSeed: holdoutSeed})
       const elapsed = performance.now() - start
       console.log(`\n${name} (seed ${seed}) — ${scenario.description}`)
       console.table(evidence.candidates.map(({policyId, verdict: v, qualifies, challengeRuns}) => {
