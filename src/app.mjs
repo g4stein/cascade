@@ -8,16 +8,26 @@ import {renderFutures, syncFutures} from './views/futures.mjs'
 import {renderChallenges} from './views/challenges.mjs'
 import {renderEvidence} from './views/evidence.mjs'
 import {renderFrontier} from './views/frontier.mjs'
+import {renderSettingsDrawer} from './views/settings-drawer.mjs'
+import {StageController} from './ui/stage.mjs'
 import {downloadText, copyText, stableFilePart, escapeHtml, fmtMs} from './ui/format.mjs'
 import {experimentIdentity} from '../lab/evidence-file.mjs'
 
 const client = new LabWorkerClient()
+const stage = new StageController()
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const root = document.querySelector('#app')
 
+const storedTheme = localStorage.getItem('cascade-theme')
+const initialTheme = ['light', 'dark'].includes(storedTheme) ? storedTheme : 'light'
+document.documentElement.dataset.theme = initialTheme
+
 const state = {
   view: 'incident',
+  repairTab: 'futures',
+  theme: initialTheme,
   config: {...DEFAULT_CONFIG},
+  lastRunConfig: {...DEFAULT_CONFIG},
   scenario: null,
   evidence: null,
   identity: null,
@@ -38,6 +48,8 @@ const state = {
   seeking: false,
   importStatus: null,
   mode: 'theater',
+  drawerOpen: false,
+  drawerReturnFocus: null,
   frontier: {
     current: null,
     previous: null,
@@ -57,6 +69,54 @@ const state = {
   frame: null,
   lastFrame: 0,
   accumulator: 0
+}
+
+function canonicalConfig(config) {
+  return JSON.stringify({...config}, Object.keys(config).sort())
+}
+
+function primaryActionLabel() {
+  return canonicalConfig(state.config) === canonicalConfig(state.lastRunConfig) ? 'replay' : 'run'
+}
+
+function routeForView(view) {
+  if (view === 'incident' || view === 'simulate') return '#simulate'
+  if (view === 'futures' || view === 'challenges') return `#repair/${view}`
+  if (view === 'frontier' || view === 'compare') return '#compare'
+  return '#report'
+}
+
+function applyHash() {
+  const route = location.hash.replace(/^#/, '') || 'simulate'
+  if (route === 'simulate') state.view = 'incident'
+  else if (route === 'compare') state.view = 'frontier'
+  else if (route === 'report') state.view = 'evidence'
+  else if (route === 'repair/futures') { state.view = 'futures'; state.repairTab = 'futures' }
+  else if (route === 'repair/challenges') { state.view = 'challenges'; state.repairTab = 'challenges' }
+  else if (route === 'futures') { state.view = 'futures'; state.repairTab = 'futures' }
+  else if (route === 'challenges') { state.view = 'challenges'; state.repairTab = 'challenges' }
+  else if (route === 'frontier') state.view = 'frontier'
+  else if (route === 'evidence') state.view = 'evidence'
+  else return false
+  if (state.view === 'futures' || state.view === 'challenges') state.repairTab = state.view
+  if (state.view !== 'incident') state.mode = 'laboratory'
+  return true
+}
+
+function navigate(route) {
+  if (route === 'repair') route = state.repairTab
+  if (route === 'repair/futures' || route === 'repair/challenges') {
+    state.repairTab = route.split('/')[1]
+    const next = `#${route}`
+    if (location.hash === next) {
+      applyHash()
+      render()
+    } else location.hash = next
+  } else {
+    const next = routeForView(route)
+    if (location.hash === next) { applyHash(); render() }
+    else location.hash = next
+  }
 }
 
 function selectedCandidate(evidence = state.evidence) {
@@ -146,6 +206,7 @@ async function activateImportedEvidence(evidence) {
   state.challengeSeed = evidence.challengeSeed ?? (evidence.challenges.length ? 73 : state.challengeSeed)
   state.challengeCount = evidence.challenges.length || state.challengeCount
   await setEvidence(evidence, regressionSource(evidence), {play: false})
+  state.lastRunConfig = {...state.config}
 }
 
 async function runExperiment({play = true} = {}) {
@@ -168,6 +229,7 @@ async function runExperiment({play = true} = {}) {
     if (version !== state.runVersion) return
     state.loading = false
     await setEvidence(result.evidence, result.regression, {play})
+    state.lastRunConfig = {...state.config}
     render()
   } catch (error) {
     if (version !== state.runVersion || /superseded|closed/i.test(error.message)) return
@@ -185,7 +247,7 @@ function syncActiveView() {
   if (state.view === 'incident') {
     syncIncident(root, {scenario: state.scenario, execution: candidate.execution, candidate,
       playbackState: state.playbackState, selectedEventId: state.selectedEventId,
-      selectedOrderId: state.selectedOrderId, view, seeking: state.seeking})
+      selectedOrderId: state.selectedOrderId, view, seeking: state.seeking, stage})
   } else if (state.view === 'futures') {
     syncFutures(root, {evidence: state.evidence, selectedPolicy: state.selectedPolicy,
       playbackState: state.playbackState, selectedEventId: state.selectedEventId,
@@ -217,6 +279,16 @@ function playbackTick(now) {
     }
   }
   state.frame = requestAnimationFrame(playbackTick)
+}
+
+function mountStage() {
+  const target = root.querySelector('[data-stage-root]')
+  const candidate = selectedCandidate()
+  const track = selectedTrack()
+  if (!target || !candidate || !track) return
+  stage.mount(target, {scenario: state.scenario, visibleEvents: candidate.execution.events.slice(0, track.visibleCount),
+    playbackState: state.playbackState, selectedEventId: state.selectedEventId,
+    selectedOrderId: state.selectedOrderId})
 }
 
 function startPlayback() {
@@ -284,22 +356,23 @@ function setPlaybackAction(action, target) {
 function headerMarkup() {
   const scenario = state.scenario ?? {id: state.config.scenario, seed: state.config.seed}
   const clock = state.playbackState ? Math.round(state.playbackState.virtualMs) : 0
+  const repairActive = state.view === 'futures' || state.view === 'challenges'
+  const active = route => route === 'simulate' ? state.view === 'incident' :
+    route === 'repair' ? repairActive : route === 'compare' ? state.view === 'frontier' : state.view === 'evidence'
   return `<header class="site-header">
-    <a class="brand" href="#incident" data-action="select-view" data-view="incident" aria-label="CASCADE incident lab">
-      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-      <span><strong>CASCADE</strong><small>INCIDENT LABORATORY</small></span>
+    <a class="brand" href="#simulate" data-action="select-route" data-route="simulate" aria-label="CASCADE simulate">
+      <svg class="brand-mark" viewBox="0 0 44 32" aria-hidden="true"><path d="M2 4h33l7 8-7 7H2z"></path><path d="M2 19h26l7 7H2z"></path><path d="M29 4l6 7-6 6"></path></svg>
+      <span><strong>CASCADE</strong></span>
     </a>
     <div class="experiment-id"><span>EXPERIMENT</span><strong class="mono">${escapeHtml(scenario.id)}</strong><small class="mono">SEED ${scenario.seed}</small></div>
     <div class="header-clock"><span>VIRTUAL</span><strong class="mono" data-live-clock>${fmtMs(clock)}</strong></div>
     <nav class="primary-nav" aria-label="Primary">
       ${[
-        ['incident', '01', 'Incident'],
-        ['futures', '02', 'Futures'],
-        ['challenges', '03', 'Challenges'],
-        ['frontier', '04', 'Frontier'],
-        ['evidence', '05', 'Evidence']
-      ].map(([id, index, label]) => `<button data-action="select-view" data-view="${id}" class="${state.view === id ? 'active' : ''}" ${!state.evidence && id !== 'incident' ? 'disabled' : ''}>
-        <span>${index}</span>${label}</button>`).join('')}
+        ['simulate', 'Simulate'],
+        ['repair', 'Repair'],
+        ['compare', 'Compare'],
+        ['report', 'Report']
+      ].map(([route, label]) => `<button data-action="select-route" data-route="${route}" class="${active(route) ? 'active' : ''}" ${!state.evidence && route !== 'simulate' ? 'disabled' : ''}>${label}</button>`).join('')}
     </nav>
     <div class="header-actions">
       <div class="mode-toggle" role="group" aria-label="Presentation mode">
@@ -307,6 +380,9 @@ function headerMarkup() {
         <button data-action="set-mode" data-mode="laboratory" class="${state.mode === 'laboratory' ? 'active' : ''}">LAB</button>
       </div>
       ${state.loading || state.challengeLoading || state.frontier.loading ? '<span class="working"><i></i>EXECUTING</span>' : ''}
+      <button class="header-icon" data-action="toggle-theme" aria-label="Switch to ${state.theme === 'light' ? 'dark' : 'light'} theme" aria-pressed="${state.theme === 'dark'}">
+        ${state.theme === 'light' ? '◐' : '☀'}</button>
+      <button class="header-icon" data-action="open-drawer" aria-label="Open experiment settings" aria-haspopup="dialog">⚙</button>
       <button class="reset-button" data-action="reset" aria-label="Reset experiment">RESET</button>
     </div>
   </header>`
@@ -333,14 +409,19 @@ function renderBody() {
   if (!state.evidence) return bootMarkup()
   const candidate = selectedCandidate()
   const view = {visibleEvents: visibleEvents()}
+  const repairTabs = `<div class="repair-tabs" aria-label="Repair tools">
+    <button data-action="select-route" data-route="repair/futures" class="${state.view === 'futures' ? 'active' : ''}">Policy comparison</button>
+    <button data-action="select-route" data-route="repair/challenges" class="${state.view === 'challenges' ? 'active' : ''}">Challenges</button>
+  </div>`
   if (state.view === 'futures') {
-    return renderFutures({evidence: state.evidence, scenario: state.scenario,
+    return `${repairTabs}${renderFutures({evidence: state.evidence, scenario: state.scenario,
       playbackState: state.playbackState, selectedPolicy: state.selectedPolicy,
-      selectedEventId: state.selectedEventId, allView: playbackView()})
+      selectedEventId: state.selectedEventId, allView: playbackView()})}`
   }
   if (state.view === 'challenges') {
-    return renderChallenges({evidence: state.evidence, challengeEvidence: state.challengeEvidence,
+    return `${repairTabs}${renderChallenges({evidence: state.evidence, challengeEvidence: state.challengeEvidence,
       challengeSeed: state.challengeSeed, challengeCount: state.challengeCount, loading: state.challengeLoading})
+      }`
   }
   if (state.view === 'frontier') {
     return renderFrontier({benchmark: state.frontier.current, previous: state.frontier.previous,
@@ -358,7 +439,8 @@ function renderBody() {
   return renderIncident({config: state.config, scenario: state.scenario, evidence: state.evidence,
     candidate, execution: candidate.execution, playbackState: state.playbackState,
     selectedEventId: state.selectedEventId, selectedOrderId: state.selectedOrderId,
-    selectedPolicy: state.selectedPolicy, view, mode: state.mode})
+    selectedPolicy: state.selectedPolicy, view, mode: state.mode,
+    primaryAction: primaryActionLabel(), drawerOpen: state.drawerOpen})
 }
 
 function render() {
@@ -366,12 +448,14 @@ function render() {
     ${headerMarkup()}
     ${state.error ? `<div class="error-banner" role="alert"><strong>LAB ERROR</strong><span>${escapeHtml(state.error)}</span><button data-action="dismiss-error" aria-label="Dismiss error">×</button></div>` : ''}
     ${renderBody()}
+    ${renderSettingsDrawer({open: state.drawerOpen, config: state.config})}
     <footer class="site-footer">
       <span>CASCADE · deterministic incident simulation · no real payments</span>
       <span>Fixed reference policies · independent verifier · virtual milliseconds</span>
       <span class="mono">ENGINE ${escapeHtml(state.evidence?.engineVersion ?? '2.1.0')} / EVIDENCE ${state.evidence?.schemaVersion ?? '4'}</span>
     </footer>
   </div>`
+  mountStage()
 }
 
 function comparisonExport(evidence) {
@@ -527,10 +611,23 @@ function resetExperiment() {
   runExperiment({play: true})
 }
 
+function restoreDrawerFocus() {
+  const remembered = state.drawerReturnFocus
+  const target = remembered?.dataset?.action === 'open-drawer' ?
+    root.querySelector('[data-action="open-drawer"]') : remembered
+  target?.focus?.({preventScroll: true})
+  state.drawerReturnFocus = null
+}
+
 root.addEventListener('click', async event => {
   const target = event.target.closest('[data-action]')
   if (!target) return
   const action = target.dataset.action
+  if (action === 'select-route') {
+    event.preventDefault()
+    navigate(target.dataset.route)
+    return
+  }
   if (action === 'select-view') {
     event.preventDefault()
     state.view = target.dataset.view
@@ -545,6 +642,25 @@ root.addEventListener('click', async event => {
     state.mode = target.dataset.mode
     if (state.mode === 'theater' && state.view !== 'incident') state.view = 'incident'
     return render()
+  }
+  if (action === 'toggle-theme') {
+    state.theme = state.theme === 'light' ? 'dark' : 'light'
+    document.documentElement.dataset.theme = state.theme
+    localStorage.setItem('cascade-theme', state.theme)
+    return render()
+  }
+  if (action === 'open-drawer') {
+    state.drawerReturnFocus = document.activeElement
+    state.drawerOpen = true
+    render()
+    root.querySelector('#drawer-confirmationMs')?.focus({preventScroll: true})
+    return
+  }
+  if (action === 'close-drawer') {
+    state.drawerOpen = false
+    render()
+    restoreDrawerFocus()
+    return
   }
   if (action === 'run-incident') return runExperiment({play: true})
   if (action === 'boundary') {
@@ -620,13 +736,16 @@ root.addEventListener('click', async event => {
 
 root.addEventListener('input', event => {
   const target = event.target
+  if (target.matches('[data-drawer-config]') && target.dataset.drawerConfig !== 'scenario') {
+    const key = target.dataset.drawerConfig
+    state.config[key] = target.type === 'checkbox' ? target.checked : Number(target.value)
+  }
   if (target.matches('[data-config]')) {
     const key = target.dataset.config
     state.config[key] = target.type === 'checkbox' ? target.checked : Number(target.value)
   }
   if (target.id === 'timeline-range') {
     if (!state.playbackState) return
-    state.seeking = true
     state.playbackState = state.playback.reduce(state.playbackState, {type: 'seek', ms: Number(target.value)})
     state.selectedEventId = null
     syncActiveView()
@@ -642,6 +761,10 @@ root.addEventListener('input', event => {
 
 root.addEventListener('change', event => {
   const target = event.target
+  if (target.id === 'drawer-scenario') {
+    state.config = {...defaultsForScenario(target.value), seed: state.config.seed}
+    return render()
+  }
   if (target.id === 'scenario-select') {
     state.config = {...defaultsForScenario(target.value), seed: state.config.seed}
     return render()
@@ -668,6 +791,14 @@ root.addEventListener('change', event => {
   if (target.id === 'evidence-file') return importEvidence(target.files?.[0])
 })
 
+root.addEventListener('submit', event => {
+  if (event.target.id !== 'settings-form') return
+  event.preventDefault()
+  state.drawerOpen = false
+  render()
+  runExperiment({play: true})
+})
+
 root.addEventListener('pointerdown', event => {
   if (event.target.id === 'timeline-range') state.seeking = true
 })
@@ -679,6 +810,25 @@ window.addEventListener('pointerup', () => {
 })
 
 document.addEventListener('keydown', event => {
+  if (state.drawerOpen) {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      state.drawerOpen = false
+      render()
+      restoreDrawerFocus()
+      return
+    }
+    if (event.key === 'Tab') {
+      const drawer = root.querySelector('#settings-drawer')
+      const focusable = drawer ? [...drawer.querySelectorAll('button, input, select, [tabindex]:not([tabindex="-1"])')]
+        .filter(element => !element.disabled) : []
+      if (focusable.length) {
+        const first = focusable[0], last = focusable.at(-1)
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+      }
+    }
+  }
   const focused = event.target.closest?.('input, select, textarea, button, [contenteditable="true"]')
   if (focused) return
   const actionable = event.target.closest?.('[data-action]')
@@ -715,5 +865,15 @@ reducedMotion.addEventListener?.('change', () => {
   if (reducedMotion.matches && state.playbackState?.playing) pausePlayback()
 })
 
+window.addEventListener('hashchange', () => {
+  if (applyHash()) {
+    if (!['incident', 'futures'].includes(state.view)) pausePlayback()
+    render()
+    if (state.view === 'frontier' && !state.frontier.current && !state.frontier.loading)
+      runFrontier(state.frontier.lookupMs)
+  }
+})
+
+if (!applyHash()) history.replaceState(null, '', '#simulate')
 render()
 runExperiment({play: true})

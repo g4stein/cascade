@@ -22,17 +22,16 @@ npm run preview -- --port 4174
 
 The static output is `dist/`. No API keys, account login or Nexus authentication files are used.
 
-## Five workspaces
+## Four grouped workspaces
 
-1. **Incident** — run real scenarios, change confirmation/timeout/lookup latency, trigger lost acknowledgments and worker restarts, inspect receipts and causal event chains, rewind and step through virtual time.
-2. **Futures** — synchronized playback of Fresh Key, Extended Timeout, Stable Idempotency and Reconciliation with actual verifier findings, metrics, ranking and elimination reasons.
-3. **Challenges** — freeze the four policy configurations, generate independent cases with seed 73 or a new/custom seed, execute all candidates, and show the primary-to-combined winner transition.
-4. **Frontier** — evaluate all twelve bounded policy behaviors against identical primary and challenge workloads, inspect the discrete Pareto frontier, switch among operational, customer-experience and latency-budget objectives, and compare 0 ms, 700 ms or custom lookup environments.
-5. **Evidence** — inspect scenario contracts, policy configurations, experiment fingerprints, trace and scheduler-evidence digests, invariant failures, counterexamples and measured virtual metrics. Export full evidence, comparison JSON and regression tests; import supported evidence for verified replay.
+1. **Simulate** — run real scenarios, change confirmation/timeout/lookup latency, trigger lost acknowledgments and worker restarts, inspect receipts and causal event chains, rewind and step through virtual time.
+2. **Repair** — synchronized policy futures plus challenge tournaments with actual verifier findings, rankings and elimination reasons.
+3. **Compare** — evaluate all twelve bounded policy behaviors against identical primary and challenge workloads, inspect the discrete Pareto frontier, switch among operational, customer-experience and latency-budget objectives, and compare 0 ms, 700 ms or custom lookup environments.
+4. **Report** — inspect scenario contracts, policy configurations, experiment fingerprints, trace and scheduler-evidence digests, invariant failures, counterexamples and measured virtual metrics. Export full evidence, comparison JSON and regression tests; import supported evidence for verified replay.
 
 The interface never substitutes hardcoded results. Scene state, receipts, policy metrics, findings and rankings come from recorded events and the independent verifier.
 
-Incident supports two shared-state presentation modes:
+The interface supports light and dark themes with a persistent local preference. The Theater/Laboratory controls preserve scenario, selected candidate, results and virtual time.
 
 - **Theater** — compact scene-first incident experience with immediate action and playback.
 - **Laboratory** — full controls, causal inspector, advanced fault settings and technical comparison.
@@ -62,10 +61,10 @@ Browser review screenshots are written to ignored `test-results/`.
 Download the experiment from the Evidence view, place the generated JSON file in the repository directory or provide its quoted path, then run the exact command displayed by the application:
 
 ```powershell
-node lab/replay.mjs "./cascade-evidence-last-ticket-42-c73-8.json"
+node lab/replay.mjs "./cascade-evidence-last-ticket-42-1234567890ab.json"
 ```
 
-Replay reconstructs the scenario, policies, challenge inputs, events, scheduler task evidence, verdicts, rankings and digests. It rejects any mismatch. Filenames contain a 12-character prefix of a SHA-256 experiment fingerprint derived from engine version, behavioral scenario, policies and materialized challenges. Paths containing spaces are supported by the quoted command.
+Replay reconstructs the scenario, policies, challenge inputs, events, scheduler task evidence, verdicts, rankings and digests. It rejects any mismatch. Filenames contain a 12-character prefix of a SHA-256 experiment fingerprint derived from evidence schema, engine version, behavioral scenario, policies, challenge seed and materialized challenges. Browsers may rename duplicate downloads; pass the actual path. Paths containing spaces are supported by the quoted command.
 
 Evidence schema 4 includes independently verifiable scheduler task records. Schema 3 evidence remains explicitly replayable in legacy mode without scheduler-task validation. A digest establishes content identity; it does not establish source authenticity.
 
@@ -105,7 +104,7 @@ This is the conventional bounded-search baseline for future AI proposal comparis
 
 The Frontier workspace uses the same worker benchmark infrastructure. It does not reimplement the engine in the visual layer.
 
-Phase 2.6A uses scenario schema 2, evidence schema 4 and engine `2.1.0`. Scenario-v1 inputs are upgraded with explicit `lookupMs: 0`; evidence schema 2 is rejected, and schema 3 has explicit legacy replay handling.
+Phase 3A uses scenario schema 2, evidence schema 4 and engine `2.1.0`. Scenario-v1 inputs are upgraded with explicit `lookupMs: 0`; evidence schema 2 is rejected, and schema 3 has explicit legacy replay handling.
 
 The original Phase 1 SVG prototype remains available in Git history and its legacy files (`engine.mjs`, `ui.mjs`, `replay.mjs`, `test.mjs`) remain in the repository for compatibility and baseline tests.
 

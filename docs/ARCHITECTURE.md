@@ -22,14 +22,16 @@
 | Cancellation and stale-run protection | `src/lab/worker-client.mjs` |
 | Application state and controls | `src/app.mjs` |
 | Scenario controls | `src/lab/scenario-builder.mjs` |
-| Replaceable architectural renderer | `src/ui/scene.mjs` |
-| Timeline and causal inspector | `src/ui/timeline.mjs`, `src/ui/inspector.mjs` |
+| Replaceable architectural renderer | `src/ui/stage.mjs`, `src/ui/scene.mjs` |
+| Timeline, inspector and settings | `src/ui/timeline.mjs`, `src/ui/inspector.mjs`, `src/views/settings-drawer.mjs` |
 | Product views | `src/views/incident.mjs`, `futures.mjs`, `challenges.mjs`, `evidence.mjs` |
 | Decision frontier | `src/views/frontier.mjs`, `lab/decision.mjs` |
 
 Every comparison runs in a module Web Worker. Starting a new run terminates the previous worker, so stale results cannot overwrite newer state. Simulation and comparison never execute on the UI thread. Application state, playback state and visual representation are separate; playback animation advances only the virtual clock, and the renderer reconstructs state from visible trace records.
 
-The Phase 2 playback reducer is the sole timeline authority. It supports play/pause, exact event stepping, seeking, policy selection, order selection and inspection. The scene consumes visible events, charge and ticket projections, and selected identifiers. It has no timer, payment or verifier logic. Phase 4 can replace `scene.mjs` with Three.js without changing the simulation or evidence layers.
+The Phase 2 playback reducer is the sole timeline authority. It supports play/pause, exact event stepping, seeking, policy selection, order selection and inspection. `src/ui/stage.mjs` owns mount, update, resize and dispose around a stable `data-stage-root` insertion point; it does not replace the stage on every application render. The scene consumes visible events, charge and ticket projections, and selected identifiers. It has no timer, payment or verifier logic. Phase 3B can replace the SVG update with a Three.js renderer without changing the simulation, evidence or playback layers.
+
+Routes map Simulate, Repair, Compare and Report to incident, repair/futures, repair/challenges, frontier and evidence views. Light is the default theme and the choice persists in `localStorage`. The accessible settings drawer owns Escape, focus restoration, focus containment and Apply-and-run.
 
 ## Evidence boundary
 

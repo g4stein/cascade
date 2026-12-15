@@ -6,6 +6,8 @@ Frontier uses the full conventional benchmark: twelve legal behaviors derived fr
 
 Frontier never mixes primary-incident measurements, challenge-tournament measurements and full-benchmark measurements. The interface identifies the active source explicitly.
 
+The inspector labels the selected measured candidate separately from the recommendation under the active objective. When exactly two candidates qualify, a direct comparison above the chart states the measured call and latency difference.
+
 ## Pareto classification
 
 Mandatory qualification is applied first. Failed or incomplete candidates and candidates with unavailable required metrics are excluded. Among eligible candidates:

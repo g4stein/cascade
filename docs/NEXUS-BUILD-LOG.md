@@ -90,3 +90,21 @@ Challenge rows now distinguish primary failure, incomplete primary execution, ch
 **Screenshots:** ignored `test-results/01-theater-desktop.png` through `10-evidence-reproduction.png`, including full-page variants for major desktop and mobile views.
 
 **Limits:** Finite benchmark seeds cannot establish universal correctness. Pareto optimality is relative to virtual p95 and provider calls under the materialized workload. Provider calls are not monetary savings. No live AI proposal layer or Three.js renderer was started.
+
+## Phase 3A — scene-first redesign
+
+**Task:** Rebuild the Incident shell around the approved porcelain Art-Deco composition while preserving all deterministic execution, verification, replay and benchmark behavior.
+
+**Implemented:** Light/dark theme tokens with persistent local preference; slim grouped navigation for Simulate, Repair, Compare and Report; deep routes for repair futures/challenges; an original folded-ticket mark; an accessible settings drawer with Apply-and-run, Escape and focus restoration; a stable `data-stage-root` insertion point and SVG StageController mount/update/resize/dispose lifecycle; current-frame outcome text, simulated money, receipt counts and a separate full-run badge; See-why causal entry; warm light surfaces and charcoal theme support; compact mobile playback dock and 44px targets.
+
+**Measured validation:**
+
+- `node --test`: 59 passed, 0 failed.
+- `npm run build`: passed. Output: 0.67 kB HTML, 65.20 kB CSS (13.35 kB gzip), 109.95 kB main JS (33.28 kB gzip), 42.48 kB worker JS.
+- `npm run benchmark`: passed. Leaders: `order/lookup/2` at zero lookup, `order/retry/1` at 700 ms lookup.
+- Production Chromium automation passed theme persistence, routes, drawer behavior, current-frame receipts, reverse playback, mode state, Frontier, report copy, CLI replay and responsive checks.
+- Timeline controls at default zoom: 1280×720 timeline 631–717 px; 1366×768 timeline 679–765 px; both fully within viewport. Scene top was 77 px at 1366×768 and 240.9 px at 390×844.
+
+**Screenshots:** ignored `test-results/` contains desktop light start/duplicate, desktop dark, inspector, comparison, report, mobile light/dark and full-page variants. All were inspected.
+
+**Provenance:** ChatGPT Codex assistance was used. Nexus Auto is the configured mode, but no live model call, resolved model identity or usage evidence was generated in this phase. No account or private prompt material is recorded.

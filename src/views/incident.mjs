@@ -1,7 +1,6 @@
-import {escapeHtml, fmtMs, fmtNumber, fmtPercent, plural} from '../ui/format.mjs'
+import {escapeHtml, fmtMs, fmtNumber, fmtPercent, plural, formatMoney} from '../ui/format.mjs'
 import {policyMeta} from '../lab/policies.mjs'
 import {renderTimeline} from '../ui/timeline.mjs'
-import {renderScene} from '../ui/scene.mjs'
 import {renderInspector} from '../ui/inspector.mjs'
 
 const scenarios = [
@@ -31,72 +30,124 @@ function metricsStrip(candidate) {
   </div>`
 }
 
+export function currentFrameState(execution, playbackState, selectedOrderId) {
+  const visible = execution.events.filter(event => event.virtualMs <= playbackState.virtualMs &&
+    (!selectedOrderId || event.orderId === selectedOrderId))
+  const charges = visible.filter(event => event.type === 'PaymentCommitted')
+  const tickets = visible.filter(event => event.type === 'TicketIssued')
+  const rejected = visible.filter(event => event.type === 'ReservationRejected')
+  const declined = visible.filter(event => event.type === 'OrderDeclined')
+  const timedOut = visible.some(event => event.type === 'Timeout')
+  const requests = visible.filter(event => event.type === 'PaymentRequested')
+  const amounts = new Map(execution.scenario.orders.map(order => [order.id, order.amountMinor]))
+  const money = charges.reduce((total, event) => total + (amounts.get(event.orderId) ?? 0), 0)
+  let title = 'Ready', tone = 'ready'
+  if (charges.length > 1) { title = 'Charged twice'; tone = 'danger' }
+  else if (tickets.length) { title = 'Ticket confirmed'; tone = 'success' }
+  else if (declined.length) { title = 'Payment declined'; tone = 'danger' }
+  else if (rejected.length) { title = 'Reservation rejected'; tone = 'danger' }
+  else if (timedOut) { title = 'Acknowledgment late'; tone = 'danger' }
+  else if (requests.length) { title = 'Payment in flight'; tone = 'copper' }
+  return {charges, tickets, money, title, tone, visible}
+}
+
+function explainEvent(execution, candidate, playbackState) {
+  const frame = currentFrameState(execution, playbackState, null)
+  const ids = candidate.counterexample?.finding.eventIds ?? []
+  const visibleIds = new Set(frame.visible.map(event => event.eventId))
+  return ids.find(id => visibleIds.has(id)) ?? frame.tickets.at(-1)?.eventId ??
+    frame.charges.at(-1)?.eventId ?? frame.visible.at(-1)?.eventId ?? null
+}
+
 export function renderIncident({config, scenario, evidence, candidate, execution, playbackState, selectedEventId,
-  selectedOrderId, selectedPolicy, view, mode = 'laboratory'}) {
+  selectedOrderId, selectedPolicy, view, mode = 'laboratory', primaryAction = 'run', drawerOpen = false}) {
   const meta = policyMeta(execution.policy.id)
+  const frame = currentFrameState(execution, playbackState, selectedOrderId)
+  const explainId = explainEvent(execution, candidate, playbackState)
   const orders = scenario.orders.length > 1 ? `<label class="field compact-field"><span>ORDER FOCUS</span>
     <select id="order-select"><option value="">All ${fmtNumber(scenario.orders.length)} orders</option>
     ${scenario.orders.map(o => `<option value="${o.id}" ${o.id === selectedOrderId ? 'selected' : ''}>${o.id} · ${o.seatId}</option>`).join('')}
     </select></label>` : ''
-  return `<section class="incident-view ${mode} view-enter">
-    <div class="incident-masthead">
+  return `<section class="incident-view ${mode} ${drawerOpen ? 'drawer-open' : ''} view-enter">
+    <div class="incident-stage-grid">
+      <div class="incident-lede">
       <div class="hero-copy">
         <div class="eyebrow"><span class="pulse-dot"></span> DETERMINISTIC CHECKOUT INCIDENT</div>
-        <h1>The Last Ticket<span class="title-dot">.</span></h1>
-        <p>One seat. One buyer. Two charges.<br><em>Find out where checkout went wrong.</em></p>
+        <h1>The last ticket<span class="title-dot">.</span></h1>
+        <p>One seat. One buyer. Two charges.</p>
       </div>
       <div class="hero-run">
         <div class="experiment-stamp"><span>EXPERIMENT</span><strong>${escapeHtml(scenario.id.toUpperCase())}</strong><small class="mono">SEED ${scenario.seed} · ${escapeHtml(evidence.engineVersion)}</small></div>
         <button class="primary-action" data-action="run-incident" ${config.invalid ? 'disabled' : ''}>
-          <span>RUN INCIDENT</span><small>Execute all four policies</small>
+          <span>${primaryAction === 'replay' ? 'REPLAY INCIDENT' : 'RUN INCIDENT'}</span>
+          <small>${primaryAction === 'replay' ? 'Replay identical evidence' : 'Execute four policies'}</small>
         </button>
+        <button class="adjust-link" data-action="open-drawer" aria-haspopup="dialog">Adjust timing</button>
       </div>
-    </div>
-    <div class="incident-toolbar">
-      <label class="field scenario-field"><span>SCENARIO</span><select id="scenario-select" data-config="scenario">
-        ${scenarios.map(([id, name]) => `<option value="${id}" ${id === config.scenario ? 'selected' : ''}>${name}</option>`).join('')}
-      </select></label>
-      ${controlValue('confirmationMs', 'CONFIRMATION', config.confirmationMs, 100, 3000)}
-      ${controlValue('lookupMs', 'LOOKUP LATENCY', config.lookupMs, 0, 3000)}
-      <label class="field"><span>OBSERVING POLICY</span><select id="policy-select" aria-label="Observed policy">
-        ${['fresh', 'extended', 'stable', 'reconcile'].map(id => `<option value="${id}" ${id === selectedPolicy ? 'selected' : ''}>${policyMeta(id).code} · ${policyMeta(id).name}</option>`).join('')}
-      </select></label>
-      ${orders}
-      <div class="boundary-set" role="group" aria-label="Boundary experiments">
-        <span>BOUNDARY</span>
-        ${[999, 1000, 1001].map(ms => `<button data-action="boundary" data-ms="${ms}" class="${config.confirmationMs === ms ? 'active' : ''}">${ms}</button>`).join('')}
       </div>
-      <span class="policy-note">${escapeHtml(meta.short)}</span>
-    </div>
-    <details class="advanced-panel"><summary>ADVANCED CONTROLS <span>timeout · seed · faults</span></summary>
-      <div class="disaster-deck">
-        <div class="deck-title"><span>CONTROLLED DISASTER</span><small>Environment controls execute through the same simulator</small></div>
-        ${controlValue('timeoutMs', 'CLIENT TIMEOUT', config.timeoutMs, 200, 4000)}
-        ${controlValue('seed', 'SEED', config.seed, 0, 4294967295, 1, '')}
-        <div class="toggle-stack">
-          <label class="toggle"><input id="lost-toggle" data-config="lost" type="checkbox" ${config.lost ? 'checked' : ''}><span></span>LOST ACK</label>
-          <label class="toggle"><input id="restart-toggle" data-config="restart" type="checkbox" ${config.restart ? 'checked' : ''}><span></span>RESTART</label>
+      <div class="stage-frame"><div class="scene-panel stage-root" id="scene-panel" data-stage-root></div></div>
+      <div class="incident-outcome" id="incident-outcome">
+        <span class="outcome-dot ${frame.tone}" aria-hidden="true"></span>
+        <div><strong>${escapeHtml(frame.title)}</strong>
+          <small>${plural(frame.tickets.length, 'ticket')} · ${escapeHtml(formatMoney(frame.money))} paid · ${plural(frame.charges.length, 'charge')}</small>
         </div>
+        <button class="see-why" data-action="inspect-event" data-event-id="${explainId ?? ''}" ${explainId ? '' : 'disabled'}>See why →</button>
+        <span class="full-run-badge ${candidate.verdict.status}">Full run · ${escapeHtml(candidate.verdict.status.toUpperCase())}</span>
       </div>
-    </details>
-    ${metricsStrip(candidate)}
-    <div class="incident-workspace">
-      <div class="scene-stack">
-        <div class="scene-panel" id="scene-panel">${renderScene({scenario, visibleEvents: view.visibleEvents,
-          playbackState, selectedEventId, selectedOrderId})}</div>
-        <div id="timeline-slot">${renderTimeline({execution, playbackState, selectedEventId, label: 'Incident timeline'})}</div>
+    </div>
+    <div id="timeline-slot" class="timeline-dock">${renderTimeline({execution, playbackState, selectedEventId,
+      label: 'Incident timeline'})}</div>
+    <div class="laboratory-tools">
+      <div class="incident-toolbar">
+        <label class="field scenario-field"><span>SCENARIO</span><select id="scenario-select" data-config="scenario">
+          ${scenarios.map(([id, name]) => `<option value="${id}" ${id === config.scenario ? 'selected' : ''}>${name}</option>`).join('')}
+        </select></label>
+        ${controlValue('confirmationMs', 'CONFIRMATION', config.confirmationMs, 100, 3000)}
+        ${controlValue('lookupMs', 'LOOKUP LATENCY', config.lookupMs, 0, 3000)}
+        <label class="field"><span>OBSERVING POLICY</span><select id="policy-select" aria-label="Observed policy">
+          ${['fresh', 'extended', 'stable', 'reconcile'].map(id => `<option value="${id}" ${id === selectedPolicy ? 'selected' : ''}>${policyMeta(id).code} · ${policyMeta(id).name}</option>`).join('')}
+        </select></label>
+        ${orders}
+        <div class="boundary-set" role="group" aria-label="Boundary experiments">
+          <span>BOUNDARY</span>
+          ${[999, 1000, 1001].map(ms => `<button data-action="boundary" data-ms="${ms}" class="${config.confirmationMs === ms ? 'active' : ''}">${ms}</button>`).join('')}
+        </div>
+        <span class="policy-note">${escapeHtml(meta.short)}</span>
       </div>
+      <details class="advanced-panel"><summary>ADVANCED CONTROLS <span>timeout · seed · faults</span></summary>
+        <div class="disaster-deck">
+          <div class="deck-title"><span>CONTROLLED DISASTER</span><small>Environment controls execute through the same simulator</small></div>
+          ${controlValue('timeoutMs', 'CLIENT TIMEOUT', config.timeoutMs, 200, 4000)}
+          ${controlValue('seed', 'SEED', config.seed, 0, 4294967295, 1, '')}
+          <div class="toggle-stack">
+            <label class="toggle"><input id="lost-toggle" data-config="lost" type="checkbox" ${config.lost ? 'checked' : ''}><span></span>LOST ACK</label>
+            <label class="toggle"><input id="restart-toggle" data-config="restart" type="checkbox" ${config.restart ? 'checked' : ''}><span></span>RESTART</label>
+          </div>
+        </div>
+      </details>
+      ${metricsStrip(candidate)}
+    </div>
+    <div class="incident-workspace laboratory-only">
+      <div class="scene-stack"></div>
       <div id="inspector-slot">${renderInspector({execution, candidate, scenario, playbackState,
         selectedEventId, selectedOrderId})}</div>
     </div>
   </section>`
 }
 
-export function syncIncident(root, {scenario, execution, candidate, playbackState, selectedEventId,
-  selectedOrderId, view, seeking}) {
-  const scene = root.querySelector('#scene-panel')
-  if (scene) scene.innerHTML = renderScene({scenario, visibleEvents: view.visibleEvents, playbackState,
-    selectedEventId, selectedOrderId})
+export function syncIncident(root, {execution, candidate, scenario, playbackState, selectedEventId,
+  selectedOrderId, view, seeking, stage}) {
+  stage?.update({scenario, visibleEvents: view.visibleEvents, playbackState, selectedEventId, selectedOrderId})
+  const outcome = root.querySelector('#incident-outcome')
+  if (outcome) {
+    const frame = currentFrameState(execution, playbackState, selectedOrderId)
+    const explainId = explainEvent(execution, candidate, playbackState)
+    outcome.innerHTML = `<span class="outcome-dot ${frame.tone}" aria-hidden="true"></span>
+      <div><strong>${escapeHtml(frame.title)}</strong>
+        <small>${plural(frame.tickets.length, 'ticket')} · ${escapeHtml(formatMoney(frame.money))} paid · ${plural(frame.charges.length, 'charge')}</small></div>
+      <button class="see-why" data-action="inspect-event" data-event-id="${explainId ?? ''}" ${explainId ? '' : 'disabled'}>See why →</button>
+      <span class="full-run-badge ${candidate.verdict.status}">Full run · ${escapeHtml(candidate.verdict.status.toUpperCase())}</span>`
+  }
   const inspector = root.querySelector('#inspector-slot')
   if (inspector) inspector.innerHTML = renderInspector({execution, candidate, scenario, playbackState,
     selectedEventId, selectedOrderId})

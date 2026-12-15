@@ -43,7 +43,7 @@ export function renderEvidence({evidence, identity, selectedPolicy, importStatus
   return `<section class="evidence-view view-enter">
     <div class="view-heading">
       <div><span class="eyebrow">05 / EVIDENCE WORKSPACE</span><h1>Receipts for the receipts.</h1>
-        <p>Every result is backed by canonical traces, independent findings and SHA-256 content identity. A digest proves reproducibility, not source authenticity.</p></div>
+        <p>Replay recomputes the experiment and compares matching canonical data. SHA-256 digests identify content; they do not establish source authenticity.</p></div>
       <div class="evidence-actions">
         <button class="primary-action" data-action="download-evidence">DOWNLOAD EVIDENCE <small>Full experiment JSON</small></button>
         <button class="secondary-action" data-action="download-comparison">COMPARISON JSON</button>

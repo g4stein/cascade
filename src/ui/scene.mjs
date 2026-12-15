@@ -95,15 +95,15 @@ function regularScene(visible, scenario, playbackState, selectedEventId, selecte
   const activeSeat = selectedOrderId ? scenario.orders.find(o => o.id === selectedOrderId)?.seatId : 'B12'
   return `<svg viewBox="0 0 1000 540" class="theater-svg" role="img" aria-label="Architectural miniature of the checkout incident">
     <defs>
-      <linearGradient id="scene-ink" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#182326"></stop><stop offset="1" stop-color="#11191b"></stop></linearGradient>
-      <linearGradient id="copper-wash" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f3a66c" stop-opacity=".18"></stop><stop offset="1" stop-color="#f3a66c" stop-opacity="0"></stop></linearGradient>
-      <pattern id="fine-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#344448" stroke-opacity=".23" stroke-width=".7"></path></pattern>
+      <linearGradient id="scene-ink" x1="0" y1="0" x2="0" y2="1"><stop stop-color="var(--scene-canvas-end)"></stop><stop offset="1" stop-color="var(--scene-canvas)"></stop></linearGradient>
+      <linearGradient id="copper-wash" x1="0" y1="0" x2="1" y2="1"><stop stop-color="var(--copper)" stop-opacity=".16"></stop><stop offset="1" stop-color="var(--copper)" stop-opacity="0"></stop></linearGradient>
+      <pattern id="fine-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="var(--scene-line)" stroke-opacity=".28" stroke-width=".7"></path></pattern>
     </defs>
     <rect width="1000" height="540" fill="url(#scene-ink)"></rect>
     <rect width="1000" height="540" fill="url(#fine-grid)"></rect>
     <ellipse cx="500" cy="150" rx="360" ry="190" fill="url(#copper-wash)"></ellipse>
-    <path d="M244 42 Q500 -12 756 42" fill="none" stroke="#9b7259" stroke-width="1.2"></path>
-    <path d="M275 48 Q500 2 725 48" fill="none" stroke="#344448" stroke-width="1"></path>
+    <path d="M244 42 Q500 -12 756 42" fill="none" stroke="var(--copper)" stroke-width="1.2"></path>
+    <path d="M275 48 Q500 2 725 48" fill="none" stroke="var(--scene-line)" stroke-width="1"></path>
     <text x="500" y="31" text-anchor="middle" class="scene-label">ORPHEUM THEATRE · STAGE</text>
     <g class="theatre">
       ${seats.map(seat => {
@@ -155,8 +155,8 @@ function aggregateScene(visible, scenario, playbackState, selectedEventId, selec
   const rejected = visible.filter(e => e.type === 'ReservationRejected')
   const recent = visible.filter(e => !selectedOrderId || e.orderId === selectedOrderId).slice(-8).reverse()
   return `<svg viewBox="0 0 1000 540" class="theater-svg aggregate-svg" role="img" aria-label="Flash sale aggregate activity">
-    <defs><pattern id="fine-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#344448" stroke-opacity=".23" stroke-width=".7"></path></pattern></defs>
-    <rect width="1000" height="540" fill="#11191b"></rect><rect width="1000" height="540" fill="url(#fine-grid)"></rect>
+    <defs><pattern id="fine-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="var(--scene-line)" stroke-opacity=".28" stroke-width=".7"></path></pattern></defs>
+    <rect width="1000" height="540" fill="var(--scene-canvas)"></rect><rect width="1000" height="540" fill="url(#fine-grid)"></rect>
     <text x="62" y="54" class="scene-label">FLASH SALE / 1,000 BUYERS · 100 SEATS</text>
     <text x="938" y="54" text-anchor="end" class="scene-coordinate">${escapeHtml(scenario.id.toUpperCase())} · SEED ${scenario.seed}</text>
     <g class="seat-grid">

@@ -27,7 +27,7 @@ export function formatRankingScore(score) {
 
 export const shortDigest = digest => digest ? `${digest.slice(0, 12)}…${digest.slice(-6)}` : '—'
 
-export const formatMoney = minor => `${(minor / 100).toFixed(2)} USD`
+export const formatMoney = minor => `$${(minor / 100).toFixed(2)} USD`
 
 export const eventLabel = type => ({
   RunStarted: 'Run started',

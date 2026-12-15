@@ -1,6 +1,6 @@
 import {escapeHtml, fmtCallsPerOrder, fmtMs, fmtNumber, fmtPercent, plural} from '../ui/format.mjs'
 import {paretoFrontier, rankByObjective, explainRecommendation, explainParetoPair,
-  OBJECTIVES, candidateEligibility} from '../../lab/decision.mjs'
+  OBJECTIVES, candidateEligibility, candidateDifference} from '../../lab/decision.mjs'
 
 const idOf = candidate => candidate.policyId ?? candidate.policy.id
 const shortName = candidate => candidate.behavior ?? candidate.policy.id
@@ -88,6 +88,7 @@ function inspector(candidate, pareto, decision) {
     <div class="inspector-empty"><h3>No qualifying candidate</h3><p>Select a candidate from the accessible table or change the objective.</p></div></aside>`
   const eligibility = candidateEligibility(candidate)
   const dominator = dominantBy(candidate, pareto.frontier)
+  const isRecommended = decision.leaders.includes(idOf(candidate))
   const explanation = eligibility.eligible ? explainRecommendation(candidate, pareto.qualifying,
     decision.profile, {latencyBudget: decision.latencyBudget}) : eligibility.reason
   return `<aside class="frontier-inspector">
@@ -95,6 +96,7 @@ function inspector(candidate, pareto, decision) {
     <div class="frontier-candidate-title"><span class="policy-code">${candidate.policy.keyMode === 'order' ? 'O' : 'A'}</span>
       <div><h3>${escapeHtml(shortName(candidate))}</h3><p>${escapeHtml(candidate.policy.keyMode)} key · ${candidate.policy.recovery} recovery · ${candidate.policy.timeoutMultiplier}× timeout</p></div>
       <span class="frontier-state ${eligibility.eligible ? 'eligible' : 'ineligible'}">${eligibility.eligible ? 'QUALIFIED' : 'INELIGIBLE'}</span></div>
+    <p class="selection-state">Selected candidate${isRecommended ? ' · Recommended under active profile' : ''}</p>
     <p class="recommendation-text">${escapeHtml(explanation)}</p>
     <dl class="frontier-facts">
       <div><dt>Challenges</dt><dd>${candidate.challengePass}/${candidate.challengeCount}</dd></div>
@@ -130,6 +132,12 @@ export function renderFrontier({benchmark, previous, lookupMs, customLookup, loa
     decision.leaders.map(id => environment.candidates.find(candidate => idOf(candidate) === id))[0] ??
     pareto.frontier[0] ?? environment.candidates[0]
   const previousEnvironment = previous?.environments.find(item => item.lookupMs !== lookupMs)
+  const directComparison = pareto.frontier.length === 2 ? (() => {
+    const [first, second] = [...pareto.frontier].sort((a, b) => a.virtualP95Ms - b.virtualP95Ms)
+    const difference = candidateDifference(second, first)
+    return `<div class="direct-comparison"><span>DIRECT COMPARISON</span>
+      <p>${escapeHtml(second.behavior)} uses ${fmtCallsPerOrder(Math.abs(difference.calls))} fewer provider calls per completed order than ${escapeHtml(first.behavior)}, with ${fmtMs(difference.p95)} additional virtual p95.</p></div>`
+  })() : ''
   return `<section class="frontier-view view-enter">
     <div class="view-heading frontier-heading">
       <div><span class="eyebrow">05 / CONVENTIONAL DECISION FRONTIER</span><h1>Measure the trade space.</h1>
@@ -153,6 +161,7 @@ export function renderFrontier({benchmark, previous, lookupMs, customLookup, loa
       <small>Same policy identities and materialized challenge workloads; only lookup latency changed.</small></div>` : ''}
     <div class="frontier-layout">
       <div class="frontier-main">
+        ${directComparison}
         <div class="frontier-chart-panel">${chart(environment, pareto, idOf(selected), zoom)}
           <div class="chart-legend"><span class="legend-frontier">Frontier</span><span class="legend-dominated">Dominated</span><span class="legend-selected">Selected</span><span class="legend-group">Number = equivalent candidates</span></div>
         </div>
