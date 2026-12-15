@@ -45,4 +45,4 @@ The Incident workspace has Theater and Laboratory presentation modes over the sa
 
 Frontier consumes `lab/benchmark-core.mjs` output through the worker. `lab/decision.mjs` performs mandatory eligibility filtering, discrete Pareto classification, objective ranking and factual comparison text. The SVG chart is a replaceable representation; it receives measured points only and does not simulate or interpolate executable policies.
 
-No live AI provider integration exists in Phase 2.5. A future constrained proposal layer should emit only the validated policy object, then use the existing freeze-and-compare boundary.
+Phase 4A adds a CLI-only repair boundary: `lab/repair-diagnostic.mjs` projects a verified failed primary run, `lab/repair-proposal.mjs` validates and fingerprints JSON-only proposals, and `lab/repair-evaluation.mjs` uses the existing comparison runner and trace/verdict evidence for evaluation and replay. Descriptive fields never reach the simulator. No live AI provider integration exists. See [AI Repair](AI-REPAIR.md).

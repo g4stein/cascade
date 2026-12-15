@@ -104,6 +104,10 @@ Documented settings:
 
 This is the conventional bounded-search baseline for future AI proposal comparisons.
 
+## Validated repair proposals
+
+Phase 4A adds a CLI-only, data-only boundary for repair proposals. It exports a compact failed-run diagnostic, validates proposals bound to that diagnostic, and evaluates unique behaviors with the existing simulator, verifier and ranking rules. The samples are local manual fixtures, not live model responses. See [AI Repair](docs/AI-REPAIR.md) for commands, schema and replay.
+
 The Frontier workspace uses the same worker benchmark infrastructure. It does not reimplement the engine in the visual layer.
 
 Phase 3A uses scenario schema 2, evidence schema 4 and engine `2.1.0`. Scenario-v1 inputs are upgraded with explicit `lookupMs: 0`; evidence schema 2 is rejected, and schema 3 has explicit legacy replay handling.

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "diagnosticFingerprint": "c656d3c1904c69e2007e53c38eaca571f7421274a67a57c173978fbf9bed0aaa",
+  "diagnosis": "A late acknowledgment overlaps a retry.",
+  "supportingEventIds": ["E6", "E7", "E8"],
+  "policy": {"keyMode": "attempt", "timeoutMultiplier": 1, "recovery": "retry"},
+  "explanation": "Keep the current timeout and retry behavior to minimize the wait for recovery.",
+  "expectedBehavior": "A prompt retry might complete checkout.",
+  "assumptions": ["Retry delivery is prompt."],
+  "tradeoffs": ["This does not address the duplicate payment."]
+}

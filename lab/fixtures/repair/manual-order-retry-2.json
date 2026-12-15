@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "diagnosticFingerprint": "c656d3c1904c69e2007e53c38eaca571f7421274a67a57c173978fbf9bed0aaa",
+  "diagnosis": "The first acknowledgment missed the timer by 1 millisecond and the retry committed a second charge.",
+  "supportingEventIds": ["E4", "E6", "E8", "E10"],
+  "policy": {"keyMode": "order", "timeoutMultiplier": 2, "recovery": "retry"},
+  "explanation": "Use the order key and double the timeout to let the first acknowledgment arrive before retrying.",
+  "expectedBehavior": "The observed late acknowledgment should complete the order without a retry.",
+  "assumptions": ["The original acknowledgment arrives as observed."],
+  "tradeoffs": ["A genuinely lost acknowledgment will trigger recovery later."]
+}

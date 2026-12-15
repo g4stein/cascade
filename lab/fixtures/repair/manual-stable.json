@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "diagnosticFingerprint": "c656d3c1904c69e2007e53c38eaca571f7421274a67a57c173978fbf9bed0aaa",
+  "diagnosis": "The first payment committed before the timeout, but the retry used a fresh key and committed again after the ticket was issued.",
+  "supportingEventIds": ["E4", "E6", "E7", "E9", "E10"],
+  "policy": {"keyMode": "order", "timeoutMultiplier": 1, "recovery": "retry"},
+  "explanation": "Reuse the order key across payment attempts without changing the timeout.",
+  "expectedBehavior": "The retry should reuse the first charge and the order should still receive one ticket.",
+  "assumptions": ["Provider key deduplication is atomic."],
+  "tradeoffs": ["A retry still counts as a provider call."]
+}
