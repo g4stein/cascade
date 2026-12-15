@@ -1,6 +1,6 @@
 # Fireworks Ultra-fast Buildathon • December 2026
 
-Checked December 15. We plan to use Codex here. Track, team, registration and Nexus connection remain unconfirmed.
+Checked December 15. We plan to use Codex here. Builder confirmed Indie, Open + closed weights. Verify registration approval and Nexus connection separately.
 
 ## Eligibility and setup
 
@@ -33,4 +33,4 @@ Dec 14 access by email. Dec 15 setup 02:00 and kickoff 02:30. Dec 16 Discord bui
 
 ## CASCADE continuity
 
-Before editing, read README.md and this checklist. Maintain accurate AI attribution, run tests, preserve the baseline and keep account proof private. This first local prototype was developed in ChatGPT Codex with unverified Nexus routing. Do not represent it as open-only or Nexus-generated. Confirm eligibility with the organizers before choosing a category. Never publish account evidence or credentials.
+Before editing, read README.md and this checklist. Maintain accurate AI attribution, run tests, preserve the baseline and keep account proof private. This first local prototype was developed in ChatGPT Codex with unverified Nexus routing. Do not represent it as open-only or Nexus-generated. Keep the mixed model category and disclose material AI assistance. Never publish account evidence or credentials.
