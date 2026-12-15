@@ -7,7 +7,8 @@ import assert from 'node:assert/strict'
 const baseURL = process.env.CASCADE_URL ?? 'http://127.0.0.1:4173/'
 const output = new URL('../test-results/', import.meta.url)
 await mkdir(output, {recursive: true})
-const browser = await chromium.launch({headless: true})
+const browser = await chromium.launch({headless: true, args: ['--enable-webgl', '--ignore-gpu-blocklist']})
+const browserVersion = browser.version()
 const context = await browser.newContext({viewport: {width: 1366, height: 768}})
 const page = await context.newPage()
 const errors = []
@@ -16,35 +17,202 @@ page.on('pageerror', error => errors.push(error.message))
 const shot = async name => page.screenshot({path: fileURLToPath(new URL(name, output))})
 const fullShot = async name => page.screenshot({path: fileURLToPath(new URL(name, output)), fullPage: true})
 const replayScript = fileURLToPath(new URL('../lab/replay.mjs', import.meta.url))
+const runVersion = async () => page.locator('.incident-view').getAttribute('data-run-version')
+const waitForRun = async version => page.waitForFunction(before => {
+  const view = document.querySelector('.incident-view')
+  return view && view.dataset.runVersion !== before && view.dataset.loading === 'false'
+}, version, {timeout: 20_000})
 
 try {
+  const pageStart = performance.now()
   await page.goto(baseURL, {waitUntil: 'networkidle'})
   await page.getByRole('heading', {name: /The last ticket/i}).waitFor()
-  await page.locator('.receipt').first().waitFor({timeout: 15_000})
-  await page.waitForFunction(() => document.querySelectorAll('.receipt').length === 2)
-  await page.getByRole('button', {name: 'Play', exact: true}).waitFor({timeout: 10_000})
+  await page.getByRole('button', {name: /PLAY INCIDENT/}).waitFor({timeout: 15_000})
+  await page.waitForFunction(() => document.querySelector('#scene-panel')?.dataset.renderer === 'three',
+    {timeout: 20_000})
+  const first3DFrameMs = performance.now() - pageStart
+  assert.equal(await page.locator('#scene-panel canvas').count(), 1)
+  assert.equal(await page.locator('.receipt-button').count(), 0)
+  assert.match(await page.locator('.incident-lede p').innerText(), /A 1,000 ms timeout\./)
+  assert.doesNotMatch(await page.locator('.incident-lede p').innerText(), /Two charges/)
+  assert.doesNotMatch(await page.locator('#incident-outcome').innerText(), /Charged twice/)
+  const firstGeometry = await page.locator('#scene-panel').evaluate(element => ({
+    drawCalls: Number(element.dataset.drawCalls),
+    triangles: Number(element.dataset.triangles),
+    renderMs: Number(element.dataset.renderMs),
+    canvasWidth: element.querySelector('canvas')?.width ?? 0,
+    canvasHeight: element.querySelector('canvas')?.height ?? 0
+  }))
+  assert.ok(firstGeometry.drawCalls > 0, 'WebGL draw calls were not recorded')
+  assert.ok(firstGeometry.triangles > 1000, 'WebGL geometry was not rendered')
+  assert.ok(firstGeometry.canvasWidth > 0 && firstGeometry.canvasHeight > 0)
 
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light')
-  await page.getByRole('button', {name: 'Restart'}).click()
-  await page.waitForFunction(() => document.querySelectorAll('.receipt').length === 0)
-  assert.match(await page.locator('#incident-outcome').innerText(), /Ready|Payment in flight/)
   await page.evaluate(() => window.scrollTo(0, 0))
   await shot('01-light-start.png')
   await fullShot('01-light-start-full.png')
 
-  await page.getByRole('button', {name: 'Final event'}).click()
-  await page.waitForFunction(() => document.querySelectorAll('.receipt').length === 2)
+  await page.setViewportSize({width: 1672, height: 941})
+  await page.waitForTimeout(500)
+  await shot('09-3d-1672-start.png')
+  await page.setViewportSize({width: 1280, height: 720})
+  await page.waitForTimeout(300)
+  const resizedCanvas = await page.locator('#scene-panel canvas').evaluate(canvas => ({
+    width: canvas.width, height: canvas.height,
+    clientWidth: canvas.clientWidth, clientHeight: canvas.clientHeight
+  }))
+  assert.ok(resizedCanvas.width > 900 && resizedCanvas.height > 400)
+  await page.setViewportSize({width: 1366, height: 768})
+  await page.waitForTimeout(250)
+
+  await page.getByRole('button', {name: /PLAY INCIDENT/}).click()
+  await page.getByRole('button', {name: 'Pause'}).waitFor()
+  const frameTiming = await page.evaluate(() => new Promise(resolve => {
+    const samples = []
+    let previous = performance.now()
+    const tick = now => {
+      samples.push(now - previous)
+      previous = now
+      if (samples.length < 45) requestAnimationFrame(tick)
+      else {
+        samples.sort((a, b) => a - b)
+        resolve({p50: samples[Math.floor(samples.length * .5)], p95: samples[Math.floor(samples.length * .95)]})
+      }
+    }
+    requestAnimationFrame(tick)
+  }))
+  await page.getByRole('button', {name: 'Play', exact: true}).waitFor({timeout: 10_000})
+  await page.locator('#timeline-range').fill('1100')
+  await page.waitForFunction(() => document.querySelectorAll('.receipt-button').length === 2)
   const duplicateText = await page.locator('#incident-outcome').innerText()
   assert.match(duplicateText, /Charged twice/)
   assert.match(duplicateText, /1 ticket · \$50\.00 USD paid · 2 charges/)
   assert.equal(await page.locator('.full-run-badge.fail').count(), 1)
   await page.evaluate(() => window.scrollTo(0, 0))
   await shot('02-light-duplicate.png')
+  await page.setViewportSize({width: 1672, height: 941})
+  await page.waitForTimeout(450)
+  await shot('10-3d-1672-duplicate.png')
+  await page.setViewportSize({width: 1366, height: 768})
 
   await page.locator('#timeline-range').fill('500')
-  await page.waitForFunction(() => document.querySelectorAll('.receipt').length === 1)
-  await page.getByRole('button', {name: 'Final event'}).click()
-  await page.waitForFunction(() => document.querySelectorAll('.receipt').length === 2)
+  await page.waitForFunction(() => document.querySelectorAll('.receipt-button').length === 1)
+  await page.locator('#timeline-range').fill('1100')
+  await page.waitForFunction(() => document.querySelectorAll('.receipt-button').length === 2)
+
+  await page.locator('.event-guide button', {hasText: 'Timeout'}).click()
+  assert.match(await page.locator('.time-readout span').innerText(), /1,000 ms/)
+  await page.locator('#timeline-range').fill('1100')
+  await page.locator('.event-guide button', {hasText: 'Compare Stable Idempotency'}).click()
+  await page.waitForFunction(() => document.querySelectorAll('.receipt-button').length === 1)
+  assert.match(await page.locator('#stage-status').innerText(), /reused charge C1/)
+  assert.match(await page.locator('#incident-outcome').innerText(), /\$25\.00 USD paid/)
+  await page.locator('.event-guide button', {hasText: 'Return to Fresh Key'}).click()
+  await page.waitForFunction(() => document.querySelectorAll('.receipt-button').length === 2)
+
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press('Home')
+  await page.waitForFunction(() => document.querySelector('.time-readout span')?.textContent === '0 ms')
+  await page.keyboard.press('End')
+  await page.waitForFunction(() => document.querySelector('.time-readout span')?.textContent === '2,000 ms')
+  await page.keyboard.press('ArrowLeft')
+  await page.waitForFunction(() => document.querySelector('.time-readout span')?.textContent === '1,200 ms')
+  await page.keyboard.press('ArrowRight')
+  await page.waitForFunction(() => document.querySelector('.time-readout span')?.textContent === '2,000 ms')
+  await page.locator('#timeline-range').fill('1100')
+  await page.waitForFunction(() => document.querySelectorAll('.receipt-button').length === 2)
+
+  await page.locator('.receipt-button').last().click()
+  await page.locator('.incident-view.laboratory').waitFor()
+  await page.locator('.inspector .event-heading').waitFor()
+  await page.waitForTimeout(400)
+  await page.locator('.back-to-stage').click()
+  await page.locator('.incident-view.theater').waitFor()
+  assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('receipt-button')), true)
+
+  await page.getByRole('button', {name: 'LAB'}).click()
+  await page.locator('.incident-view.laboratory').waitFor()
+  for (const ms of [999, 1000, 1001]) {
+    const version = await runVersion()
+    await page.locator(`.boundary-set button[data-ms="${ms}"]`).click()
+    await waitForRun(version)
+    const expected = ms < 1001 ? 'Ticket confirmed' : 'Charged twice'
+    await page.waitForFunction(text => document.querySelector('#incident-outcome')?.innerText.includes(text),
+      expected, {timeout: 15_000})
+    await page.getByRole('button', {name: 'Play', exact: true}).waitFor({timeout: 15_000})
+    await page.waitForFunction(() => document.querySelector('#scene-panel')?.dataset.renderer === 'three',
+      {timeout: 20_000})
+    const outcome = await page.locator('#incident-outcome').innerText()
+    if (ms < 1001) {
+      assert.match(outcome, /Ticket confirmed/)
+      assert.match(outcome, /1 ticket · \$25\.00 USD paid · 1 charge/)
+    } else {
+      assert.match(outcome, /Charged twice/)
+      assert.match(outcome, /1 ticket · \$50\.00 USD paid · 2 charges/)
+    }
+  }
+
+  await page.getByRole('button', {name: 'Use 2D'}).click()
+  await page.waitForFunction(() => document.querySelector('#scene-panel')?.dataset.renderer === 'svg')
+  assert.equal(await page.locator('#scene-panel canvas').count(), 0)
+  await page.waitForTimeout(400)
+  await shot('11-2d-fallback.png')
+  await page.getByRole('button', {name: 'Use 3D'}).click()
+  await page.waitForFunction(() => document.querySelector('#scene-panel')?.dataset.renderer === 'three',
+    {timeout: 20_000})
+  await page.locator('#scene-panel canvas').dispatchEvent('webglcontextlost')
+  await page.waitForFunction(() => document.querySelector('#scene-panel')?.dataset.renderer === 'svg')
+  await page.waitForTimeout(400)
+  await shot('12-context-loss.png')
+  await page.getByRole('button', {name: 'Use 3D'}).click()
+  await page.waitForFunction(() => document.querySelector('#scene-panel')?.dataset.renderer === 'three',
+    {timeout: 20_000})
+
+  const gpu = await page.evaluate(() => {
+    const canvas = document.querySelector('#scene-panel canvas')
+    const gl = canvas?.getContext('webgl2') ?? canvas?.getContext('webgl')
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info')
+    return {
+      vendor: ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : gl?.getParameter(gl.VENDOR) ?? 'unavailable',
+      renderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unavailable'
+    }
+  })
+
+  await page.getByRole('button', {name: 'Adjust timing'}).click()
+  await page.getByRole('checkbox', {name: 'Lost acknowledgment'}).check()
+  await page.locator('#drawer-timeoutMs').fill('900')
+  const lostVersion = await runVersion()
+  await page.getByRole('button', {name: /APPLY & RUN/}).click()
+  await waitForRun(lostVersion)
+  await page.getByRole('button', {name: 'Play', exact: true}).waitFor({timeout: 15_000})
+  await page.waitForFunction(() => document.querySelector('#scene-panel')?.dataset.renderer === 'three',
+    {timeout: 20_000})
+  assert.equal(await page.locator('#scene-panel').getAttribute('data-renderer'), 'three')
+
+  await page.getByRole('button', {name: 'Adjust timing'}).click()
+  await page.getByRole('checkbox', {name: 'Lost acknowledgment'}).uncheck()
+  await page.getByRole('checkbox', {name: 'Worker restart'}).check()
+  const restartVersion = await runVersion()
+  await page.getByRole('button', {name: /APPLY & RUN/}).click()
+  await waitForRun(restartVersion)
+  await page.getByRole('button', {name: 'Play', exact: true}).waitFor({timeout: 15_000})
+  await page.waitForFunction(() => document.querySelector('#scene-panel')?.dataset.renderer === 'three',
+    {timeout: 20_000})
+  assert.equal(await page.locator('#scene-panel').getAttribute('data-renderer'), 'three')
+
+  await page.getByRole('button', {name: 'Adjust timing'}).click()
+  await page.locator('#drawer-scenario').selectOption('flash-sale')
+  const flashVersion = await runVersion()
+  await page.getByRole('button', {name: /APPLY & RUN/}).click()
+  await waitForRun(flashVersion)
+  await page.locator('.aggregate-svg').waitFor({timeout: 20_000})
+  assert.equal(await page.locator('#scene-panel').getAttribute('data-renderer'), 'svg')
+  assert.equal(await page.locator('.mini-seat').count(), 100)
+
+  await page.reload()
+  await page.getByRole('button', {name: /PLAY INCIDENT/}).waitFor({timeout: 15_000})
+  await page.waitForFunction(() => document.querySelector('#scene-panel')?.dataset.renderer === 'three',
+    {timeout: 20_000})
 
   await page.getByRole('button', {name: 'Switch to dark theme'}).click()
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
@@ -54,15 +222,17 @@ try {
   await fullShot('03-desktop-dark-full.png')
 
   await page.reload()
-  await page.locator('.receipt').first().waitFor({timeout: 15_000})
+  await page.getByRole('button', {name: /PLAY INCIDENT/}).waitFor({timeout: 15_000})
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark')
   await page.getByRole('button', {name: 'Switch to light theme'}).click()
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
   await page.reload()
-  await page.locator('.receipt').first().waitFor({timeout: 15_000})
-  await page.waitForFunction(() => document.querySelectorAll('.receipt').length === 2)
+  await page.getByRole('button', {name: /PLAY INCIDENT/}).waitFor({timeout: 15_000})
   assert.equal(await page.evaluate(() => localStorage.getItem('cascade-theme')), 'light')
+  await page.getByRole('button', {name: /PLAY INCIDENT/}).click()
   await page.getByRole('button', {name: 'Play', exact: true}).waitFor({timeout: 10_000})
+  await page.locator('#timeline-range').fill('1100')
+  await page.waitForFunction(() => document.querySelectorAll('.receipt-button').length === 2)
 
   const clockBefore = await page.locator('.time-readout span').innerText()
   await page.getByRole('button', {name: 'LAB'}).click()
@@ -75,7 +245,7 @@ try {
   await page.locator('#inspector-slot').scrollIntoViewIfNeeded()
   await shot('04-inspector.png')
 
-  await page.getByRole('button', {name: 'THEATER'}).click()
+  await page.getByRole('button', {name: 'THEATER', exact: true}).click()
   await page.locator('.incident-view.theater').waitFor()
   assert.equal(await page.locator('#inspector-slot').isVisible(), false)
   assert.equal(await page.locator('.time-readout span').innerText(), clockAfterInspect)
@@ -135,7 +305,7 @@ try {
   await page.setViewportSize({width: 390, height: 844})
   await page.getByRole('button', {name: 'Simulate'}).click()
   await page.locator('.incident-view').waitFor()
-  await page.getByRole('button', {name: 'THEATER'}).click()
+  await page.getByRole('button', {name: 'THEATER', exact: true}).click()
   await page.locator('.incident-view.theater').waitFor()
   const mobile = await page.evaluate(() => {
     const rect = selector => {
@@ -148,6 +318,7 @@ try {
   assert.ok(mobile.action.bottom < 844)
   assert.ok(mobile.scene.top < 844 && mobile.outcome.bottom < 844)
   assert.ok(mobile.timeline.top < 844)
+  assert.ok(mobile.timeline.bottom <= 845)
   assert.ok(mobile.overflow <= 1)
   await page.waitForTimeout(350)
   await shot('07-mobile-light.png')
@@ -172,11 +343,65 @@ try {
         overflow: document.documentElement.scrollWidth - innerWidth}
     })
     assert.ok(result.overflow <= 1, `${width}×${height} overflows`)
+    assert.ok(result.timeline.bottom <= height + 1, `${width}×${height} timeline leaves the first screen`)
     measurements.push({width, height, ...result})
   }
 
+  await page.setViewportSize({width: 1366, height: 768})
+  await page.getByRole('button', {name: 'Report'}).click()
+  await page.getByRole('button', {name: 'Simulate'}).click()
+  await page.getByRole('button', {name: 'Report'}).click()
+  await page.getByRole('button', {name: 'Simulate'}).click()
+  await page.waitForFunction(() => document.querySelector('#scene-panel')?.dataset.renderer === 'three',
+    {timeout: 20_000})
+  assert.equal(await page.locator('#scene-panel canvas').count(), 1)
+
+  await page.evaluate(() => { document.body.style.zoom = '2' })
+  assert.equal(await page.locator('.primary-action').count(), 1)
+  assert.equal(await page.locator('#timeline-range').count(), 1)
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1))
+  await page.evaluate(() => { document.body.style.zoom = '' })
+
+  const reducedContext = await browser.newContext({viewport: {width: 1366, height: 768}, reducedMotion: 'reduce'})
+  const reducedPage = await reducedContext.newPage()
+  await reducedPage.goto(baseURL, {waitUntil: 'networkidle'})
+  await reducedPage.getByRole('button', {name: /PLAY INCIDENT/}).waitFor({timeout: 15_000})
+  assert.equal(await reducedPage.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true)
+  assert.match(await reducedPage.locator('.time-readout span').innerText(), /0 ms/)
+  assert.equal(await reducedPage.locator('.receipt-button').count(), 0)
+  await reducedContext.close()
+
+  const staleContext = await browser.newContext({viewport: {width: 1366, height: 768}})
+  const stalePage = await staleContext.newPage()
+  const staleErrors = []
+  stalePage.on('pageerror', error => staleErrors.push(error.message))
+  await stalePage.route(/orpheum3d-.*\.js$/, async route => {
+    await new Promise(resolve => setTimeout(resolve, 1200))
+    await route.continue()
+  })
+  await stalePage.goto(baseURL, {waitUntil: 'domcontentloaded'})
+  await stalePage.getByRole('button', {name: /PLAY INCIDENT/}).waitFor({timeout: 15_000})
+  await stalePage.getByRole('button', {name: 'Repair'}).click()
+  await stalePage.waitForTimeout(1600)
+  assert.equal(await stalePage.locator('#scene-panel canvas').count(), 0)
+  await stalePage.getByRole('button', {name: 'Simulate'}).click()
+  await stalePage.waitForFunction(() => document.querySelector('#scene-panel')?.dataset.renderer === 'three',
+    {timeout: 20_000})
+  assert.equal(await stalePage.locator('#scene-panel canvas').count(), 1)
+  assert.deepEqual(staleErrors, [])
+  await staleContext.close()
+
   assert.deepEqual(errors, [])
   console.log('Browser automation passed: light/dark, routes, drawer, current frame, playback, frontier, report, mobile')
+  console.log(`TIME_TO_FIRST_3D_MS=${first3DFrameMs.toFixed(1)}`)
+  console.log(`PLAYBACK_FRAME_P50_MS=${frameTiming.p50.toFixed(2)}`)
+  console.log(`PLAYBACK_FRAME_P95_MS=${frameTiming.p95.toFixed(2)}`)
+  console.log(`WEBGL_DRAW_CALLS=${firstGeometry.drawCalls}`)
+  console.log(`WEBGL_TRIANGLES=${firstGeometry.triangles}`)
+  console.log(`WEBGL_RENDER_MS=${firstGeometry.renderMs.toFixed(2)}`)
+  console.log(`WEBGL_VENDOR=${gpu.vendor}`)
+  console.log(`WEBGL_RENDERER=${gpu.renderer}`)
+  console.log(`BROWSER=${browserVersion}`)
   console.log('TIMELINE_MEASUREMENTS', JSON.stringify(measurements))
   console.log(`Screenshots: ${output.pathname}`)
 } finally {

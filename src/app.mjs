@@ -20,12 +20,14 @@ const root = document.querySelector('#app')
 
 const storedTheme = localStorage.getItem('cascade-theme')
 const initialTheme = ['light', 'dark'].includes(storedTheme) ? storedTheme : 'light'
+const storedRenderer = localStorage.getItem('cascade-renderer')
 document.documentElement.dataset.theme = initialTheme
 
 const state = {
   view: 'incident',
   repairTab: 'futures',
   theme: initialTheme,
+  renderer: storedRenderer === 'svg' ? 'svg' : 'auto',
   config: {...DEFAULT_CONFIG},
   lastRunConfig: {...DEFAULT_CONFIG},
   scenario: null,
@@ -48,6 +50,7 @@ const state = {
   seeking: false,
   importStatus: null,
   mode: 'theater',
+  hasPlayed: false,
   drawerOpen: false,
   drawerReturnFocus: null,
   frontier: {
@@ -76,6 +79,7 @@ function canonicalConfig(config) {
 }
 
 function primaryActionLabel() {
+  if (!state.hasPlayed) return 'play'
   return canonicalConfig(state.config) === canonicalConfig(state.lastRunConfig) ? 'replay' : 'run'
 }
 
@@ -166,7 +170,7 @@ function pausePlayback() {
   }
 }
 
-async function setEvidence(evidence, regression, {play = false, preserveSelection = false} = {}) {
+async function setEvidence(evidence, regression, {play = false, preserveSelection = false, startAtEnd = true} = {}) {
   pausePlayback()
   state.evidence = evidence
   state.identity = await experimentIdentity(evidence)
@@ -178,7 +182,7 @@ async function setEvidence(evidence, regression, {play = false, preserveSelectio
   state.playback = playback(evidence.candidates.map(c => c.execution))
   if (!evidence.candidates.some(c => c.policyId === state.selectedPolicy)) state.selectedPolicy = evidence.candidates[0].policyId
   let current = state.playback.reduce(state.playback.initial, {type: 'select', policyId: state.selectedPolicy})
-  current = state.playback.reduce(current, {type: 'seek', ms: maxVirtualMs()})
+  current = state.playback.reduce(current, {type: 'seek', ms: startAtEnd ? maxVirtualMs() : 0})
   state.playbackState = Object.freeze({...current, speed: 1})
   if (!preserveSelection) {
     state.selectedEventId = defaultEvent(selectedCandidate(evidence))
@@ -205,11 +209,12 @@ async function activateImportedEvidence(evidence) {
   }
   state.challengeSeed = evidence.challengeSeed ?? (evidence.challenges.length ? 73 : state.challengeSeed)
   state.challengeCount = evidence.challenges.length || state.challengeCount
-  await setEvidence(evidence, regressionSource(evidence), {play: false})
+  await setEvidence(evidence, regressionSource(evidence), {play: false, startAtEnd: false})
+  state.hasPlayed = false
   state.lastRunConfig = {...state.config}
 }
 
-async function runExperiment({play = true} = {}) {
+async function runExperiment({play = true, startAtEnd = true} = {}) {
   const version = ++state.runVersion
   stopFrame()
   state.loading = true
@@ -228,7 +233,8 @@ async function runExperiment({play = true} = {}) {
     const result = await client.run('compare', {scenario, policies: POLICIES, challengeSeed: null})
     if (version !== state.runVersion) return
     state.loading = false
-    await setEvidence(result.evidence, result.regression, {play})
+    await setEvidence(result.evidence, result.regression, {play, startAtEnd})
+    if (play) state.hasPlayed = true
     state.lastRunConfig = {...state.config}
     render()
   } catch (error) {
@@ -247,7 +253,8 @@ function syncActiveView() {
   if (state.view === 'incident') {
     syncIncident(root, {scenario: state.scenario, execution: candidate.execution, candidate,
       playbackState: state.playbackState, selectedEventId: state.selectedEventId,
-      selectedOrderId: state.selectedOrderId, view, seeking: state.seeking, stage})
+      selectedOrderId: state.selectedOrderId, view, seeking: state.seeking, stage,
+      theme: state.theme, renderer: state.renderer, hasPlayed: state.hasPlayed})
   } else if (state.view === 'futures') {
     syncFutures(root, {evidence: state.evidence, selectedPolicy: state.selectedPolicy,
       playbackState: state.playbackState, selectedEventId: state.selectedEventId,
@@ -288,7 +295,7 @@ function mountStage() {
   if (!target || !candidate || !track) return
   stage.mount(target, {scenario: state.scenario, visibleEvents: candidate.execution.events.slice(0, track.visibleCount),
     playbackState: state.playbackState, selectedEventId: state.selectedEventId,
-    selectedOrderId: state.selectedOrderId})
+    selectedOrderId: state.selectedOrderId, theme: state.theme, renderer: state.renderer})
 }
 
 function startPlayback() {
@@ -306,7 +313,13 @@ function startPlayback() {
 
 function setPlaybackAction(action, target) {
   if (!state.playback || !state.playbackState) return
-  if (action === 'play') return startPlayback()
+  if (action === 'play') {
+    if (!state.hasPlayed) {
+      state.hasPlayed = true
+      render()
+    }
+    return startPlayback()
+  }
   if (action === 'pause') {
     pausePlayback()
     return syncActiveView()
@@ -398,7 +411,7 @@ function bootMarkup() {
     <div class="boot-copy">
       <span class="eyebrow">CASCADE / INITIALIZING DETERMINISTIC LAB</span>
       <h1>The Last Ticket<span class="title-dot">.</span></h1>
-      <p>One seat. One buyer. Two charges.<br><em>Find out where checkout went wrong.</em></p>
+      <p>One seat. One buyer. A ${fmtMs(state.config.timeoutMs)} timeout.<br><em>Find out where checkout went wrong.</em></p>
       <div class="boot-progress"><span></span></div>
       <small class="mono">VALIDATING SCENARIO · EXECUTING FOUR POLICIES · VERIFYING INVARIANTS</small>
     </div>
@@ -440,7 +453,8 @@ function renderBody() {
     candidate, execution: candidate.execution, playbackState: state.playbackState,
     selectedEventId: state.selectedEventId, selectedOrderId: state.selectedOrderId,
     selectedPolicy: state.selectedPolicy, view, mode: state.mode,
-    primaryAction: primaryActionLabel(), drawerOpen: state.drawerOpen})
+    primaryAction: primaryActionLabel(), drawerOpen: state.drawerOpen, hasPlayed: state.hasPlayed,
+    renderer: state.renderer, runVersion: state.runVersion, loading: state.loading})
 }
 
 function render() {
@@ -649,6 +663,41 @@ root.addEventListener('click', async event => {
     localStorage.setItem('cascade-theme', state.theme)
     return render()
   }
+  if (action === 'toggle-renderer') {
+    state.renderer = state.renderer === 'svg' ? 'auto' : 'svg'
+    localStorage.setItem('cascade-renderer', state.renderer)
+    render()
+    requestAnimationFrame(() => root.querySelector('[data-action="toggle-renderer"]')?.focus?.({preventScroll: true}))
+    return
+  }
+  if (action === 'stage-reset') return stage.resetView()
+  if (action === 'stage-rotate') return stage.rotateView(Number(target.dataset.delta))
+  if (action === 'seek-event') {
+    const event = eventById(target.dataset.eventId)
+    if (!event) return
+    pausePlayback()
+    state.hasPlayed = true
+    state.selectedEventId = event.eventId
+    state.playbackState = state.playback.reduce(state.playbackState,
+      {type: 'inspect', eventId: event.eventId})
+    return syncActiveView()
+  }
+  if (action === 'compare-policy') {
+    const policyId = target.dataset.policy
+    if (!state.evidence?.candidates.some(candidate => candidate.policyId === policyId)) return
+    pausePlayback()
+    state.selectedPolicy = policyId
+    state.playbackState = state.playback.reduce(state.playbackState, {type: 'select', policyId})
+    state.selectedEventId = defaultEvent(selectedCandidate())
+    return render()
+  }
+  if (action === 'back-to-stage') {
+    state.mode = 'theater'
+    render()
+    const id = target.dataset.eventId || state.selectedEventId
+    requestAnimationFrame(() => root.querySelector(`.receipt-button[data-event-id="${id}"]`)?.focus?.({preventScroll: true}))
+    return
+  }
   if (action === 'open-drawer') {
     state.drawerReturnFocus = document.activeElement
     state.drawerOpen = true
@@ -662,7 +711,15 @@ root.addEventListener('click', async event => {
     restoreDrawerFocus()
     return
   }
-  if (action === 'run-incident') return runExperiment({play: true})
+  if (action === 'run-incident') {
+    if (primaryActionLabel() === 'run') return runExperiment({play: true})
+    state.hasPlayed = true
+    state.playbackState = state.playback.reduce(state.playbackState, {type: 'seek', ms: 0})
+    state.selectedEventId = defaultEvent(selectedCandidate())
+    render()
+    startPlayback()
+    return
+  }
   if (action === 'boundary') {
     state.config = {...state.config, scenario: 'last-ticket', confirmationMs: Number(target.dataset.ms),
       lost: false, restart: false, lookupMs: 0}
@@ -730,6 +787,13 @@ root.addEventListener('click', async event => {
       state.importStatus = {type: 'error', message: command}
     }
     return render()
+  }
+  if (action === 'inspect-event' && target.dataset.revealInspector === 'true') {
+    setPlaybackAction('inspect-event', target)
+    state.mode = 'laboratory'
+    render()
+    requestAnimationFrame(() => root.querySelector('#inspector-slot .event-heading h3')?.focus?.())
+    return
   }
   setPlaybackAction(action, target)
 })
@@ -809,6 +873,12 @@ window.addEventListener('pointerup', () => {
   syncActiveView()
 })
 
+root.addEventListener('stage-fallback', () => {
+  state.renderer = 'svg'
+  localStorage.setItem('cascade-renderer', 'svg')
+  render()
+})
+
 document.addEventListener('keydown', event => {
   if (state.drawerOpen) {
     if (event.key === 'Escape') {
@@ -876,4 +946,4 @@ window.addEventListener('hashchange', () => {
 
 if (!applyHash()) history.replaceState(null, '', '#simulate')
 render()
-runExperiment({play: true})
+runExperiment({play: false, startAtEnd: false})

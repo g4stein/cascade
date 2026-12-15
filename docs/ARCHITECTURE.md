@@ -22,14 +22,16 @@
 | Cancellation and stale-run protection | `src/lab/worker-client.mjs` |
 | Application state and controls | `src/app.mjs` |
 | Scenario controls | `src/lab/scenario-builder.mjs` |
-| Replaceable architectural renderer | `src/ui/stage.mjs`, `src/ui/scene.mjs` |
+| Replaceable architectural renderer | `src/ui/stage.mjs`, `src/ui/scene.mjs`, `src/ui/orpheum3d.mjs` |
 | Timeline, inspector and settings | `src/ui/timeline.mjs`, `src/ui/inspector.mjs`, `src/views/settings-drawer.mjs` |
 | Product views | `src/views/incident.mjs`, `futures.mjs`, `challenges.mjs`, `evidence.mjs` |
 | Decision frontier | `src/views/frontier.mjs`, `lab/decision.mjs` |
 
 Every comparison runs in a module Web Worker. Starting a new run terminates the previous worker, so stale results cannot overwrite newer state. Simulation and comparison never execute on the UI thread. Application state, playback state and visual representation are separate; playback animation advances only the virtual clock, and the renderer reconstructs state from visible trace records.
 
-The Phase 2 playback reducer is the sole timeline authority. It supports play/pause, exact event stepping, seeking, policy selection, order selection and inspection. `src/ui/stage.mjs` owns mount, update, resize and dispose around a stable `data-stage-root` insertion point; it does not replace the stage on every application render. The scene consumes visible events, charge and ticket projections, and selected identifiers. It has no timer, payment or verifier logic. Phase 3B can replace the SVG update with a Three.js renderer without changing the simulation, evidence or playback layers.
+The Phase 2 playback reducer is the sole timeline authority. It supports play/pause, exact event stepping, seeking, policy selection, order selection and inspection. `src/ui/stage.mjs` owns mount, update, resize and dispose around a stable `data-stage-root` insertion point; it does not replace the stage on every application render. The scene consumes visible events, charge and ticket projections, and selected identifiers. It has no timer, payment or verifier logic.
+
+Phase 3B adds a lazy Three.js stage for supported single-seat Last Ticket traces. The SVG remains mounted as the accessible fallback until the first valid WebGL render; unsupported scenarios, forced 2D, import/render failure and context loss stay on SVG. The stage controller guards late imports with a mount token, keeps one canvas, caps pixel ratio, batches static geometry, renders on state change and disposes geometry, textures, materials, shadow resources and the WebGL context. The renderer reads only the ordered visible event prefix and virtual clock supplied by the playback layer. Receipts and guided key moments are HTML controls backed by real event IDs, not canvas hit targets.
 
 Routes map Simulate, Repair, Compare and Report to incident, repair/futures, repair/challenges, frontier and evidence views. Light is the default theme and the choice persists in `localStorage`. The accessible settings drawer owns Escape, focus restoration, focus containment and Apply-and-run.
 

@@ -14,7 +14,7 @@ test('current frame derives receipts, tickets and money only through the playbac
   assert.equal(before.charges.length, 1)
   assert.equal(before.tickets.length, 0)
   assert.equal(before.money, 2500)
-  assert.equal(before.title, 'Payment in flight')
+  assert.equal(before.title, 'Awaiting confirmation')
 
   const duplicate = currentFrameState(run, controller.reduce(state, {type: 'seek', ms: 1200}), null)
   assert.equal(duplicate.charges.length, 2)
@@ -28,4 +28,56 @@ test('current frame derives receipts, tickets and money only through the playbac
     stableController.reduce(stableController.initial, {type: 'seek', ms: 1200}), null)
   assert.equal(stable.charges.length, 1)
   assert.equal(stable.money, 2500)
+})
+
+test('timeout boundary tie and stable key preserve the recorded event order', () => {
+  const traces = [999, 1000, 1001].map(ms => ({
+    ms,
+    fresh: simulate(fixture('last-ticket', {confirmationMs: ms}), referencePolicies[0]),
+    stable: simulate(fixture('last-ticket', {confirmationMs: ms}), referencePolicies[2])
+  }))
+
+  for (const {ms, fresh, stable} of traces) {
+    const freshController = playback([fresh])
+    const stableController = playback([stable])
+    const freshFrame = currentFrameState(fresh,
+      freshController.reduce(freshController.initial, {type: 'seek', ms}), null)
+    const stableFrame = currentFrameState(stable,
+      stableController.reduce(stableController.initial, {type: 'seek', ms}), null)
+    assert.equal(freshFrame.tickets.length, 1, `${ms} ms fresh ticket`)
+    assert.equal(stableFrame.tickets.length, 1, `${ms} ms stable ticket`)
+    assert.equal(freshFrame.charges.length, 1, `${ms} ms fresh charge`)
+    assert.equal(stableFrame.charges.length, 1, `${ms} ms stable charge`)
+    assert.equal(freshFrame.money, 2500)
+    assert.equal(stableFrame.money, 2500)
+  }
+
+  const fresh = traces[2].fresh
+  const controller = playback([fresh])
+  const atElevenHundred = controller.reduce(controller.initial, {type: 'seek', ms: 1100})
+  const duplicate = currentFrameState(fresh, atElevenHundred, null)
+  assert.equal(duplicate.charges.length, 2)
+  assert.equal(duplicate.tickets.length, 1)
+  assert.equal(duplicate.money, 5000)
+  assert.equal(duplicate.title, 'Charged twice')
+
+  const atOneThousand = controller.reduce(atElevenHundred, {type: 'seek', ms: 1000})
+  const timeout = currentFrameState(fresh, atOneThousand, null)
+  assert.equal(timeout.charges.length, 1)
+  assert.equal(timeout.tickets.length, 0)
+  assert.equal(timeout.title, 'Acknowledgment late')
+
+  let sameTime = controller.reduce(atOneThousand, {type: 'step', direction: -1})
+  assert.equal(fresh.events[sameTime.clip].type, 'Timeout')
+  sameTime = controller.reduce(sameTime, {type: 'step', direction: 1})
+  assert.equal(fresh.events[sameTime.clip].type, 'PaymentRequested')
+
+  const stable = traces[2].stable
+  const stableController = playback([stable])
+  const stableFrame = currentFrameState(stable,
+    stableController.reduce(stableController.initial, {type: 'seek', ms: 1100}), null)
+  assert.equal(stableFrame.charges.length, 1)
+  assert.equal(stableFrame.tickets.length, 1)
+  assert.equal(stableFrame.money, 2500)
+  assert.match(stableFrame.detail, /reused charge C1/)
 })

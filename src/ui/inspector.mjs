@@ -75,7 +75,7 @@ export function renderInspector({execution, candidate, scenario, playbackState, 
     <div class="panel-heading"><span>CAUSAL INSPECTOR</span><small>${escapeHtml(meta.code)} / ${escapeHtml(meta.name)}</small></div>
     <div class="event-heading">
       <span class="event-index mono">${visible.eventId}</span>
-      <div><h3>${escapeHtml(eventLabel(visible.type))}</h3><p class="mono">${fmtMs(visible.virtualMs)} · ${escapeHtml(visible.orderId ?? 'RUN')}</p></div>
+      <div><h3 tabindex="-1">${escapeHtml(eventLabel(visible.type))}</h3><p class="mono">${fmtMs(visible.virtualMs)} · ${escapeHtml(visible.orderId ?? 'RUN')}</p></div>
       <span class="tone-dot ${eventTone(visible.type)}" aria-hidden="true"></span>
     </div>
     <p class="event-explanation">${escapeHtml(describe(visible, scenario))}</p>

@@ -38,6 +38,8 @@ The interface supports light and dark themes with a persistent local preference.
 
 Switching modes preserves the selected scenario, candidate, results and virtual time.
 
+The Theater stage lazily loads a procedural Three.js miniature for supported single-seat Last Ticket traces. It swaps from the accessible SVG only after a valid render, keeps one mounted canvas, supports a forced 2D mode, constrained rotation and reset, and falls back on unsupported scenarios, render/import failure or WebGL context loss. Receipts and guided key moments are ordinary HTML buttons backed by recorded event IDs. Three.js 0.180.0 is bundled under the MIT license; its notice is in `public/THREE-LICENSE.txt`.
+
 ## Tests and browser validation
 
 ```powershell
@@ -110,4 +112,4 @@ The original Phase 1 SVG prototype remains available in Git history and its lega
 
 ## Provenance and limits
 
-All payments and workloads are simulated. Virtual milliseconds are simulated time, not wall-clock performance. Provider calls are operation counts, not monetary estimates. The twelve bounded configurations are reference behaviors, not live AI-generated repairs. Finite scenario testing cannot prove production reliability. Development used ChatGPT Codex assistance; Nexus routing and account usage were not verified in this session. No Nexus statistics, savings or model attribution are claimed. See [AGENTS.md](AGENTS.md), [Architecture](docs/ARCHITECTURE.md), [Simulation](docs/SIMULATION.md), [Verification](docs/VERIFICATION.md), [Decision Frontier](docs/DECISION.md), [Reproduction](docs/REPRODUCTION.md), and the [build log](docs/NEXUS-BUILD-LOG.md).
+All payments and workloads are simulated. Virtual milliseconds are simulated time, not wall-clock performance. Provider calls are operation counts, not monetary estimates. The twelve bounded configurations are reference behaviors, not live AI-generated repairs. Finite scenario testing cannot prove production reliability. The Phase 3B procedural theater adapts the supplied ChatGPT Codex Three.js concept study; generated concept references are visual guides, not runtime assets. Development used ChatGPT Codex assistance with unverified Nexus routing. No Nexus-generated code, account statistics, savings or model attribution are claimed, and the entry remains in the mixed open + closed model category. See [AGENTS.md](AGENTS.md), [Architecture](docs/ARCHITECTURE.md), [Simulation](docs/SIMULATION.md), [Verification](docs/VERIFICATION.md), [Decision Frontier](docs/DECISION.md), [Reproduction](docs/REPRODUCTION.md), and the [build log](docs/NEXUS-BUILD-LOG.md).
