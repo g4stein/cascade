@@ -1,17 +1,32 @@
-# CASCADE • The last ticket
+# CASCADE — Break it here. Before it breaks out there.
 
-A browser experiment for checkout developers. One buyer requests seat B12. The simulated provider commits at 100 ms. Change the first acknowledgment from 1,000 to 1,001 ms and watch an extra charge appear. Compare a longer timeout and a stable order key. Click a ledger row to rewind.
+CASCADE is a deterministic checkout incident lab. Run the same workload against four constrained repair policies, test survivors on generated cases, and export replayable evidence and regression tests. All payments are simulated.
 
-## Run
+## Run Phase 2 locally
 
-Use Node 22+ for tests and replay. No dependencies.
+Use Node 22+. No dependencies, network calls, credentials, or API keys are needed.
 
-- Run `python3 -m http.server 8080 --bind 127.0.0.1` here and open http://127.0.0.1:8080/
-- Run `node --test test.mjs`.
-- Export the trace in the browser. Run `node replay.mjs /path/to/cascade.json` to recompute the policies and compare every event and verdict. This checks reproducibility, not authenticity.
+```text
+node --test
+node lab/demo.mjs
+node lab/demo.mjs --scenario last-ticket
+node lab/demo.mjs --scenario flash-sale --seed 42
+node lab/demo.mjs --compare
+node lab/replay.mjs out/last-ticket-42.json
+```
 
-## Scope and provenance
+To see why a fix that wins on one incident can fail elsewhere:
 
-This early prototype uses virtual time, a single order, one retry, a simulated provider with atomic key reuse and three fixed policies. A reply wins a tie with the timer. The second attempt always receives a response after 200 ms. No external payments, production claims, live model calls or generated patches. Rendering uses SVG. All code and design were developed with ChatGPT Codex assistance. Nexus routing for this baseline is unverified. See AGENTS.md for competition considerations.
+```text
+node lab/demo.mjs --scenario last-ticket --holdout-seed 73 --regression
+node lab/replay.mjs out/last-ticket-42-holdout-73.json
+node --test out/last-ticket-42-holdout-73.regression.mjs
+```
 
-Next milestone: use verified Nexus-connected Codex to implement a validated policy schema, independent held-out cases and a reproducible repair workflow.
+Artifacts go in ignored `out/`. Keep the generated regression module there, or adjust its relative imports. In the seed-73 example, Extended Timeout wins the primary incident but fails four of eight holdouts. Stable Idempotency and Reconciliation both pass eight of eight; Reconciliation ranks first on the combined workload. The seed is a public reproducibility example, not a secret benchmark.
+
+## Original browser demo
+
+Run `python3 -m http.server 8080 --bind 127.0.0.1` (or `python -m http.server 8080 --bind 127.0.0.1` on Windows), then open `http://127.0.0.1:8080/`. Buyer 042 requests seat B12. Change the first acknowledgment from 1,000 to 1,001 ms and watch an extra charge appear. Select a ledger row to rewind. The UI intentionally still uses the baseline engine and v1 export; replay its file with `node replay.mjs /path/to/cascade.json`. Phase 2 evidence uses the separate `lab/replay.mjs` command.
+
+See [Architecture](docs/ARCHITECTURE.md), [Simulation](docs/SIMULATION.md), [Verification](docs/VERIFICATION.md), and the [build log](docs/NEXUS-BUILD-LOG.md). The four policies are hand-defined references, not live AI repairs. Development used ChatGPT Codex assistance; Nexus routing was not verified in this session. See [AGENTS.md](AGENTS.md) for the competition checklist.

@@ -1,0 +1,64 @@
+import {simulate} from '../simulation/kernel.mjs'
+import {ENGINE_VERSION, digest} from '../simulation/trace.mjs'
+import {freeze, validateScenario} from '../scenarios/schema.mjs'
+import {complexity, referencePolicies, validatePolicy} from '../policies/schema.mjs'
+import {verify} from '../verifier/verdict.mjs'
+import {counterexample} from './counterexample.mjs'
+
+export async function runCandidate(scenario, policy) {
+  const execution = simulate(scenario, policy)
+  const verdict = verify(scenario, execution)
+  return {execution, verdict, digest: await digest(execution), counterexample: await counterexample(execution, verdict)}
+}
+
+function score(runs, policy) {
+  const completion = runs.reduce((n, r) => n + r.verdict.metrics.successfulOrders, 0)
+  const eligible = runs.reduce((n, r) => n + r.verdict.metrics.completionDenominator, 0)
+  const calls = runs.reduce((n, r) => n + r.verdict.metrics.providerCalls, 0)
+  const arrivals = new Map()
+  const latencies = []
+  for (const {execution} of runs) {
+    arrivals.clear()
+    for (const o of execution.scenario.orders) arrivals.set(o.id, o.atMs)
+    for (const e of execution.events)
+      if (e.type === 'TicketIssued') latencies.push(e.virtualMs - arrivals.get(e.orderId))
+  }
+  latencies.sort((a, b) => a - b)
+  return [eligible ? -completion / eligible : 0, completion ? calls / completion : Infinity,
+    latencies[Math.ceil(.95 * latencies.length) - 1] ?? Infinity, complexity(policy)]
+}
+
+// Return a shared first rank when all comparison criteria tie.
+function compareScore(a, b) {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1
+  return 0
+}
+
+export async function compare(scenario, proposals = referencePolicies, challenges = []) {
+  if (!Array.isArray(proposals) || proposals.length > 16 || !Array.isArray(challenges) ||
+      challenges.length > 32) throw new Error('Invalid comparison size')
+  const primary = validateScenario(scenario), holdouts = challenges.map(validateScenario)
+  const policies = proposals.map(validatePolicy)
+  if (policies.length * [primary, ...holdouts].reduce((n, s) => n + s.limits.maxEvents, 0) > 3_000_000)
+    throw new Error('Comparison exceeds the aggregate event budget')
+  if (new Set(policies.map(p => p.id)).size !== policies.length) throw new Error('Duplicate candidate identifier')
+  const candidates = []
+  for (const policy of policies) {
+    const result = await runCandidate(primary, policy)
+    const challengeRuns = []
+    if (result.verdict.status === 'pass') for (const challenge of holdouts)
+      challengeRuns.push(await runCandidate(challenge, policy))
+    candidates.push({policyId: policy.id, ...result, challengeRuns,
+      qualifies: result.verdict.status === 'pass' && challengeRuns.every(r => r.verdict.status === 'pass')})
+  }
+  const eligible = candidates.filter(c => c.qualifies).map(c => ({id: c.policyId,
+    score: score([c, ...c.challengeRuns], c.execution.policy)})).sort((a, b) => compareScore(a.score, b.score))
+  const leaders = eligible.filter(e => compareScore(e.score, eligible[0].score) === 0).map(e => e.id)
+  let rank = 0
+  const ranking = eligible.map((e, i) => {
+    if (i === 0 || compareScore(e.score, eligible[i - 1].score) !== 0) rank = i + 1
+    return {policyId: e.id, rank, score: e.score.map(n => Number.isFinite(n) ? (n || 0) : null)}
+  })
+  return freeze({schemaVersion: 2, engineVersion: ENGINE_VERSION, scenario: primary, policies, challenges: holdouts,
+    candidates, ranking, leaders, outcome: !leaders.length ? 'NO_ACCEPTABLE_REPAIR' : leaders.length === 1 ? 'WINNER' : 'TIE'})
+}
