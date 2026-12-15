@@ -48,17 +48,22 @@ function targetedWorkloads() {
   ]
 }
 
+const suite = (id, classification, primary, scenarios) => ({id, classification,
+  primary: validateScenario(primary), cases: scenarios.map((scenario, index) =>
+    ({caseId: `${id}/${index + 1}`, scenario: validateScenario(scenario)}))})
+
+export function sampledChallengeSuite(primary, seed, id = 'fresh', classification = 'fresh-sampled') {
+  return freeze(suite(id, classification, primary, freshWorkloads(seed)))
+}
+
 export function challengeSuites(sourceScenario, freshSeed) {
-  const suite = (id, classification, primary, scenarios) => ({id, classification,
-    primary: validateScenario(primary), cases: scenarios.map((scenario, index) =>
-      ({caseId: `${id}/${index + 1}`, scenario: validateScenario(scenario)}))})
   return freeze([
     suite('historical-73', 'historical', sourceScenario, challengeFixtures(73)),
     ...BENCHMARK_SETTINGS.lookupEnvironments.map(ms => {
       const {primary, challengeSets} = benchmarkWorkloads(BENCHMARK_SETTINGS, ms)
       return suite(`historical-benchmark-${ms}`, 'historical', primary, [...challengeSets.values()].flat())
     }),
-    suite('fresh', 'fresh-sampled', sourceScenario, freshWorkloads(freshSeed)),
+    sampledChallengeSuite(sourceScenario, freshSeed),
     suite('targeted', 'targeted', sourceScenario, targetedWorkloads())
   ])
 }

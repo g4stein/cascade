@@ -104,6 +104,26 @@ const proposalFailures = new Set(['json', 'size', 'depth', 'type', 'duplicate_fi
   'text', 'provenance', 'credential_detected'])
 const invalid = () => { throw new Error('invalid_generation_report') }
 
+export function validRecordedRequest(request) {
+  return request === null || (exact(request, ['timestamp', 'wallClockMs', 'providerReportedModel', 'providerReportedUsage']) &&
+    typeof request.timestamp === 'string' && Number.isFinite(Date.parse(request.timestamp)) &&
+    new Date(request.timestamp).toISOString() === request.timestamp &&
+    typeof request.wallClockMs === 'number' && request.wallClockMs >= 0 &&
+    (request.providerReportedModel === null || validModel(request.providerReportedModel)) &&
+    canonical(reportedUsage(request.providerReportedUsage)) === canonical(request.providerReportedUsage))
+}
+
+export function validRecordedFailure({request, error, validation}) {
+  if (!exact(error, ['code', 'status'])) return false
+  if (validation === 'rejected')
+    return request !== null && error.status === null && proposalFailures.has(error.code)
+  if (validation !== 'not_run') return false
+  if (request === null && !['cancelled', 'request_too_large'].includes(error.code)) return false
+  return error.status === null ? transportFailures.has(error.code) :
+    request !== null && Number.isInteger(error.status) && error.status >= 300 && error.status <= 599 &&
+    httpError(error.status).code === error.code
+}
+
 async function checkReport(text, source, env) {
   const report = readRepairJson(text, GENERATION_BYTES)
   excludeCredential(report, env)
@@ -117,28 +137,13 @@ async function checkReport(text, source, env) {
     if (!exact(attempt, ['perspective', 'request', 'error', 'validation', 'accepted']) ||
         attempt.perspective !== summary.perspectives[i]) invalid()
     const {request, error, validation} = attempt
-    if (request !== null && (!exact(request, ['timestamp', 'wallClockMs', 'providerReportedModel', 'providerReportedUsage']) ||
-        typeof request.timestamp !== 'string' || !Number.isFinite(Date.parse(request.timestamp)) ||
-        new Date(request.timestamp).toISOString() !== request.timestamp ||
-        typeof request.wallClockMs !== 'number' || request.wallClockMs < 0 ||
-        !(request.providerReportedModel === null || validModel(request.providerReportedModel)) ||
-        canonical(reportedUsage(request.providerReportedUsage)) !== canonical(request.providerReportedUsage))) invalid()
+    if (!validRecordedRequest(request)) invalid()
     let accepted = null
     if (validation === 'accepted') {
       if (error !== null || request === null || !attempt.accepted?.proposal ||
           Object.hasOwn(attempt.accepted.proposal, 'modelClaim')) invalid()
       accepted = await validateRepairProposal(canonical(attempt.accepted.proposal), source)
-    } else {
-      if (!exact(error, ['code', 'status'])) invalid()
-      if (validation === 'rejected') {
-        if (request === null || error.status !== null || !proposalFailures.has(error.code)) invalid()
-      } else if (validation === 'not_run') {
-        if (error.status === null ? !transportFailures.has(error.code) :
-          (request === null || !Number.isInteger(error.status) || error.status < 300 || error.status > 599 ||
-            httpError(error.status).code !== error.code)) invalid()
-        if (request === null && !['cancelled', 'request_too_large'].includes(error.code)) invalid()
-      } else invalid()
-    }
+    } else if (!validRecordedFailure(attempt)) invalid()
     attempts.push({...attempt, accepted})
   }
   const normalized = assemble(source, report.origin, summary, attempts)

@@ -66,7 +66,7 @@ export async function freezeChallengePlan(imported, {drawSeed = () => randomInt(
 }
 
 const policies = enumeratePolicySpace()
-const references = freeze(Object.fromEntries(referencePolicies.map(p => [p.id, behaviorKey(p)])))
+export const challengeReferences = freeze(Object.fromEntries(referencePolicies.map(p => [p.id, behaviorKey(p)])))
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0)
 const finite = value => Number.isFinite(value) ? (value || 0) : null
 
@@ -95,7 +95,7 @@ export function summarizeChallengeRun(run) {
     findings: verdict.violations.map(({check, orderId, eventIds}) => ({check, orderId, eventIds}))}
 }
 
-function totals(rows) {
+export function summarizeChallengeRows(rows) {
   const samples = rows.filter(row => row.status !== 'skipped')
   const completed = sum(samples, 'completed'), eligible = sum(samples, 'eligible'), operations = sum(samples, 'operations')
   const times = samples.flatMap(row => row.latencies).sort((a, b) => a - b)
@@ -117,7 +117,7 @@ function scoreInput(run) {
     events: run.execution.events.filter(e => e.type === 'TicketIssued')}}
 }
 
-async function evaluateSuite(suite) {
+export async function evaluateChallengeSuite(suite) {
   const rankingInputs = new Map(policies.map(policy => [policy.id, []]))
   const results = new Map(policies.map(policy => [policy.id, []]))
   const workloads = [{caseId: `${suite.id}/primary`, scenario: suite.primary}, ...suite.cases]
@@ -134,7 +134,7 @@ async function evaluateSuite(suite) {
   }
   const rawScores = new Map()
   const candidates = policies.map(policy => {
-    const [primary, ...cases] = results.get(policy.id), metrics = totals(cases)
+    const [primary, ...cases] = results.get(policy.id), metrics = summarizeChallengeRows(cases)
     const qualified = primary.status === 'pass' && metrics.passed === suite.cases.length
     const raw = score(rankingInputs.get(policy.id), policy)
     rawScores.set(policy.id, raw)
@@ -214,8 +214,9 @@ export async function completeChallenge(imported, plan) {
   const expected = await planForSeed(imported, plan?.freshSeed)
   if (!equal(expected, plan)) throw new Error('challenge_plan_mismatch')
   const results = []
-  for (const suite of expected.suites) results.push(await evaluateSuite(suite))
+  for (const suite of expected.suites) results.push(await evaluateChallengeSuite(suite))
   const failures = await selectedFailures(expected, results)
+  const references = challengeReferences
   const artifact = freeze({schemaVersion: 1, plan: expected, references, results, failures,
     resultsFingerprint: await digest({references, results, failures}), newInferenceRequests: 0})
   evaluations.add(artifact)

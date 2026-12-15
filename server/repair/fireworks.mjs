@@ -81,9 +81,23 @@ export function reportedUsage(usage) {
   return Object.keys(counts).length ? counts : null
 }
 
+const timingFields = ['server-time-to-first-token', 'server-processing-time']
+export function reportedTiming(timing) {
+  const values = Object.fromEntries(timingFields.filter(k => Number.isFinite(timing?.[k]) && timing[k] >= 0)
+    .map(k => [k, timing[k]]))
+  return Object.keys(values).length ? values : null
+}
+
+function timingHeaders(headers) {
+  return reportedTiming(Object.fromEntries(timingFields.map(k => {
+    const value = headers.get(`fireworks-${k}`)
+    return [k, value && /^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/iu.test(value) ? Number(value) : null]
+  })))
+}
+
 // Internal server transport. The coordinator owns live opt-in and request budget.
 // An injected transport never receives the environment credential.
-export function createFireworksClient(config, {env = process.env, transport} = {}) {
+export function createFireworksClient(config, {env = process.env, transport, captureTiming = false} = {}) {
   const test = transport !== undefined
   const key = credential(env)
   if (!test && !/^[\x21-\x7e]+$/u.test(key)) throw new Error('missing_api_key')
@@ -107,7 +121,8 @@ export function createFireworksClient(config, {env = process.env, transport} = {
     signal?.addEventListener('abort', onCancel, {once: true})
     const timer = setTimeout(() => abort('timeout'), config.timeoutMs)
     const timestamp = new Date().toISOString(), start = performance.now()
-    const request = {timestamp, wallClockMs: null, providerReportedModel: null, providerReportedUsage: null}
+    const request = {timestamp, wallClockMs: null, providerReportedModel: null, providerReportedUsage: null,
+      ...(captureTiming ? {providerReportedTimingSeconds: null} : {})}
     const exchange = async () => {
       let response
       try {
@@ -120,6 +135,7 @@ export function createFireworksClient(config, {env = process.env, transport} = {
         cancel(response.body)
         return {error: providerError(abortCode)}
       }
+      if (captureTiming) request.providerReportedTimingSeconds = timingHeaders(response.headers)
       if (!response.ok) {
         cancel(response.body)
         return {error: httpError(response.status)}

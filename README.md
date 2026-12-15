@@ -112,6 +112,8 @@ Phase 4B adds a server-side Fireworks inference adapter, disabled by default. Ru
 
 Phase 4B.2 adds an offline evaluator for previously recorded repairs. It compares the frozen proposal with all 12 legal behaviors on historical regressions, 100 fresh sampled challenges and targeted timing cases. The recorded repair passed the primary incident but did not qualify on the fresh or targeted suite. See [AI Repair](docs/AI-REPAIR.md#phase-4b2-offline-challenge-evaluation) for measured results and replay commands.
 
+Phase 4C adds a CLI-only revision of that recorded repair from its verified `targeted/5` deadline failure. The original and revised behaviors share the same cases and ranking rules as the four references and the complete 12-behavior baseline. The evaluator keeps previously exposed cases separate from 100 cases sampled after the revision is frozen. See [Phase 4C](docs/AI-REPAIR.md#phase-4c-counterexample-guided-revision) for the offline demo, replay, and optional one-request live workflow. No live revision was run during development.
+
 The Frontier workspace uses the same worker benchmark infrastructure. It does not reimplement the engine in the visual layer.
 
 Phase 3A uses scenario schema 2, evidence schema 4 and engine `2.1.0`. Scenario-v1 inputs are upgraded with explicit `lookupMs: 0`; evidence schema 2 is rejected, and schema 3 has explicit legacy replay handling.

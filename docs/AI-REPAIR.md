@@ -153,3 +153,66 @@ At 700 ms, the AI behavior used 0.20 fewer operations per completion than Stable
 The repair's 2,000 ms timeout leaves only 500 ms for lookup when the acknowledgment is lost. With lookup durations of 0, 100, 499, 500, 501 and 700 ms, the ticket arrived at 2,000, 2,100, 2,499, 2,500, 2,501 and 2,700 ms respectively. The first four passed; the last two violated `Deadline`. A reply exactly at 2,000 ms precedes timeout; a reply at the 2,500 ms lookup timestamp precedes lookup. A restart during the longer lookup moved receipt issuance to 4,900 ms. The minimized counterexample was already one order: in `targeted/5`, the provider commits and loses the first acknowledgment, `E7` times out at 2,000 ms, `E8` requests lookup, `E9` finds the charge at 2,501 ms, and `E10` issues the late ticket cited by `Deadline`.
 
 Fresh seed: `1464122924`. Fresh workload SHA-256: `538991c8856b77f1f38bc8e757452c4c8e50e713973b95b4af1cf63342c641dc`. This was a single finite synthetic sample, not a reliability estimate or proof. A future revision would need separate unseen workloads and the same evaluation rules.
+
+## Phase 4C: Counterexample-guided revision
+
+The CLI replays the recorded generation, its primary evaluation and the challenge evaluation before preparing a revision. It selects `order/lookup/2` and its `targeted/5` `Deadline` failure. The request packet (16,384 UTF-8 bytes max) includes the original diagnostic, accepted policy, and existing bounded projection of the reduced case with the verifier finding and visible timed citations. It omits other candidates, ranks, exposed or unseen workload plans and seeds, raw imported prose and provider metadata. Review the packet before authorizing any request. The system message treats it only as data and offers no repair recommendation.
+
+The response must be a single JSON object with exactly `revisionInputFingerprint` (copied from the packet) and `proposal` (the Phase 4A proposal object, without `modelClaim`). The proposal's `diagnosticFingerprint` and citations must refer to the **counterexample** diagnostic. The bounds, legal policy grammar and rejection rules still apply. An unchanged policy is allowed. The `import` command validates a raw envelope from disk and labels it unauthenticated; it cannot establish provider provenance. A provider attempt records the reported model, usage and known timing headers if available, separately from local wall-clock duration. None authenticates identity. Rejections preserve structured codes, not raw provider response text. A rejected or failed attempt can be packaged and replayed as a no-evaluation outcome; it does not draw a seed.
+
+### Offline demonstration (PowerShell)
+
+Enter paths to the three existing local parent artifacts when prompted. Keep the packet, reports, plans and evaluation under ignored `out/`.
+
+```powershell
+$cli = 'server/repair/revision-cli.mjs'
+$parents = @(
+    (Read-Host 'Recorded generation JSON path')
+    (Read-Host 'Recorded primary evaluation JSON path')
+    (Read-Host 'Recorded challenge evaluation JSON path')
+)
+$inputPacket = node $cli prepare @parents | ConvertFrom-Json
+node $cli validate @parents $inputPacket.path
+node $cli dry-run @parents $inputPacket.path
+$demo = node $cli demo-offline @parents $inputPacket.path | ConvertFrom-Json
+$result = node $cli evaluate @parents $demo.path | ConvertFrom-Json
+node $cli replay @parents $result.path
+```
+
+The scripted control keeps the original policy: zero fixed or newly broken cases in every paired comparison, and the selected deadline remains violated (ticket at 2,501 virtual ms against a 2,500 ms deadline). On the recorded local demo, both slots passed 51/100 exposed sampled cases and 52/100 newly sampled cases; they did not qualify on either suite. One of the newly sampled cases failed under every behavior. The different pass counts are across different cases, not an improvement. Inspect `paired` and `selectedCounterexample` in the evaluation for the full breakdown. The demo is not an AI revision.
+
+To validate and evaluate an already recorded raw response envelope, use:
+
+```powershell
+$responsePath = Read-Host 'Recorded revision response JSON path'
+$importedRevision = node $cli import @parents $inputPacket.path $responsePath | ConvertFrom-Json
+$result = node $cli evaluate @parents $importedRevision.path | ConvertFrom-Json
+node $cli replay @parents $result.path
+```
+
+### One future authorized live revision (not run)
+
+Use the prepared `$parents` and `$inputPacket`, and confirm model access, pricing, packet contents and authorization first. The `revise --live` line makes at most **one potentially billable request**. Without `--live`, it makes none. There are no automatic retries or fixtures on this path.
+
+```powershell
+$model = Read-Host 'Authorized Fireworks model ID'
+node $cli dry-run @parents $inputPacket.path --model $model
+$env:FIREWORKS_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'Fireworks API key' -AsSecureString)).Password
+try {
+    $revision = node $cli revise @parents $inputPacket.path --live --model $model | ConvertFrom-Json
+} finally {
+    Remove-Item Env:FIREWORKS_API_KEY
+}
+if ($revision.path) {
+    $result = node $cli evaluate @parents $revision.path | ConvertFrom-Json
+    node $cli replay @parents $result.path
+}
+```
+
+### Evaluation and replay contract
+
+- The original primary, exact selected case, historical/targeted suites and old 100-case suite (seed `1464122924`) are all **exposed** for this revision. `targeted/5` is both a standalone comparison and part of the targeted suite; do not double-count it. The seed-73 suite still overlaps the historical benchmark.
+- The distinct **unseen** 100-case suite uses a cryptographically random seed drawn after the validated revision is frozen and fingerprinted. It is a sample from the same generator, not a new workload distribution. The seed and cases stay offline. The primary used as the ranking gate for that suite is still exposed.
+- `evaluate` saves the plan before running the paired evaluation. Calling it again with the same report reuses that plan. To continue from a saved plan, use `node $cli resume @parents $revision.path $savedPlanPath` (or use `$demo.path` for the scripted control). If interrupted while writing the plan itself, a partial file fails closed rather than drawing another seed.
+- Each suite evaluates every legal behavior once per case. Original, revision and reference names share a behavior's execution and rank. Qualification still requires a passing primary and every case passing; ranking uses the existing scoring and tie rules. There is no combined rank across suites. `paired` records the four pass/fail transitions separately from transitions involving skips, and lists cases where all 12 behaviors failed. Metrics separate correctness (duplicate charges, missing receipts and deadlines), completion, provider operations per completion, and pooled virtual p50/p95/p99/worst latency. Except in the standalone primary comparison, paired counts are challenge-only.
+- Revision evidence schema 1 embeds the report and plan and binds the proposal, feedback, parent file bytes, workloads and results. Replay needs the same three original parent files, not credentials or inference. It independently recomputes the simulations and comparisons. Hashes detect inconsistencies, not authenticity or the actual time of sampling. Retain the original report and plan if the sampling history matters. Do not treat the sample as unseen again after inspecting it.
