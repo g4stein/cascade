@@ -1,5 +1,5 @@
 // Generate a standalone node:test module to save next to sibling lab/ and out/ directories.
-export function regressionSource(evidence) {
+export function regressionSource(evidence, {exactFinding = false} = {}) {
   const findings = evidence.candidates.flatMap(c => [c, ...c.challengeRuns])
     .flatMap(c => c.counterexample ? [c.counterexample] : [])
   const passes = evidence.candidates.flatMap(c => c.qualifies ? [c, ...c.challengeRuns] : [])
@@ -10,13 +10,15 @@ import assert from 'node:assert/strict'
 import {simulate} from '../simulation/kernel.mjs'
 import {verify} from '../verifier/verdict.mjs'
 const failures = ${JSON.stringify(findings.map(c => ({scenario: c.replay.scenario, policy: c.replay.policy,
-    check: c.finding.check, orderId: c.finding.orderId})))}
+    check: c.finding.check, orderId: c.finding.orderId,
+    ...(exactFinding ? {category: c.finding.category, explanation: c.finding.explanation} : {})})))}
 const survivors = ${JSON.stringify(passes)}
-for (const {scenario, policy, check, orderId} of failures) {
+for (const {scenario, policy, check, orderId, category, explanation} of failures) {
   test(\`\${scenario.id}/\${policy.id} reproduces \${check}\`, () => {
     const verdict = verify(scenario, simulate(scenario, policy))
     assert.notEqual(verdict.status, 'pass')
-    assert.ok(verdict.violations.some(v => v.check === check && v.orderId === orderId))
+    assert.ok(verdict.violations.some(v => v.check === check && v.orderId === orderId &&
+      (category === undefined || (v.category === category && v.explanation === explanation))))
   })
 }
 for (const {scenario, policy} of survivors) {

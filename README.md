@@ -108,7 +108,9 @@ This is the conventional bounded-search baseline for future AI proposal comparis
 
 Phase 4A adds a CLI-only, data-only boundary for repair proposals. It exports a compact failed-run diagnostic, validates proposals bound to that diagnostic, and evaluates unique behaviors with the existing simulator, verifier and ranking rules. The samples are local manual fixtures, not live model responses. See [AI Repair](docs/AI-REPAIR.md) for commands, schema and replay.
 
-Phase 4B adds a server-side Fireworks inference adapter, disabled by default and validated only offline in this checkpoint. Run `node server/repair/cli.mjs dry-run` to inspect the request plan without a key or network access. No browser credentials or inference endpoint were added.
+Phase 4B adds a server-side Fireworks inference adapter, disabled by default. Run `node server/repair/cli.mjs dry-run` to inspect the request plan without a key or network access. No browser credentials or inference endpoint were added.
+
+Phase 4B.2 adds an offline evaluator for previously recorded repairs. It compares the frozen proposal with all 12 legal behaviors on historical regressions, 100 fresh sampled challenges and targeted timing cases. The recorded repair passed the primary incident but did not qualify on the fresh or targeted suite. See [AI Repair](docs/AI-REPAIR.md#phase-4b2-offline-challenge-evaluation) for measured results and replay commands.
 
 The Frontier workspace uses the same worker benchmark infrastructure. It does not reimplement the engine in the visual layer.
 

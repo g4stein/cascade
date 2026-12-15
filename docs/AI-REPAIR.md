@@ -57,7 +57,7 @@ The bounded space contains **12 legal behaviors**: four attempt/retry, four orde
 
 Future experiments should freeze comparable public incidents and hidden holdouts and compare proposal selection against exhaustive best qualifying behavior on the **same** workloads and objectives. Measure diagnosis against the violated invariants and cited causal evidence; measure first-proposal validity, verifier pass rate, rank or tie, and performance gaps using measured metrics. For counterexample-driven revisions, give each proposer the same bounded feedback and revision budget, record which finding the revision fixes and any new regressions, and use a separate unseen set for final evaluation. Count distinct behaviors tried, not prose variants. Report ties, failures and environment-dependent changes instead of claiming novelty when a proposal matches the bounded baseline.
 
-The CLI does not accept custom source scenarios or run hidden challenges. The policy language cannot express behaviors beyond the current schema. Finite runs and synthetic virtual latency do not establish real-world reliability or performance.
+The Phase 4A CLI does not accept custom source scenarios or run hidden challenges. The policy language cannot express behaviors beyond the current schema. Finite runs and synthetic virtual latency do not establish real-world reliability or performance.
 
 ## Phase 4B: Bounded server-side generation
 
@@ -106,3 +106,50 @@ Missing key or invalid settings fail before transmission. HTTP 400, 401, 403, 41
 The generation ledger records the requested model, perspective, diagnostic hash, local request-start UTC time and elapsed wall-clock milliseconds through response handling or abort. Provider-reported model and prompt/completion/total token counts are retained only when supplied in usable form; unknown fields are absent or `null`, not guessed. Accepted proposals have proposal and behavior hashes and a reference-equivalence marker. Evaluation records actual execution separately in Phase 4A evidence, linked by accepted-attempt order. Live-provider and offline-test-double are distinct runtime labels; evaluating or replaying a saved live report displays `previously-recorded-response`, with its origin explicitly unauthenticated. The inner Phase 4A evidence still treats proposal inputs as imports with no verified model identity. Three perspectives are not three verified models.
 
 CASCADE runtime inference uses the Fireworks API; it is not evidence that Codex development traffic went through Nexus Desktop, that `auto` resolved to any particular underlying model, or that any buildathon account received usage credit. ChatGPT Codex assisted development with unverified Nexus routing. Phase 4B does not add policy fields, live validation, revision loops, or a browser feature.
+
+## Phase 4B.2: Offline challenge evaluation
+
+`challenge.mjs` requires the saved generation report **and** its saved primary-only evaluation. It reconstructs the preset failed incident and uses the existing generation/evaluation replay to check diagnostic binding, policy contract, proposal and behavior fingerprints, source execution, and recorded primary results. It requires the reports to agree. The output binds to the SHA-256 digests of both input files, not absolute file paths. The originals are read-only inputs. A provider-reported model is recorded metadata, not authenticated model identity, provider origin or Nexus routing. No credential or inference transport is used in this workflow.
+
+### Run, replay, inspect and export
+
+```powershell
+$g = 'out/<original-generation>.json'
+$o = 'out/<original-primary-evaluation>.json'
+$r = node server/repair/challenge.mjs challenge $g $o | ConvertFrom-Json
+node server/repair/challenge.mjs replay $g $o $r.path
+node server/repair/challenge.mjs inspect $g $o $r.path targeted/5 order/lookup/2
+$test = node server/repair/challenge.mjs regression $g $o $r.path order/lookup/2 | ConvertFrom-Json
+node --test $test.path
+node server/repair/challenge.mjs feedback $g $o $r.path order/lookup/2
+```
+
+The CLI draws one Node-crypto seed only after the validated proposal set is frozen and fingerprinted. It saves and prints the plan path before executing challenges. If interrupted, use `node server/repair/challenge.mjs resume $g $o <saved-plan.json>` to finish the **same** experiment; do not draw again. Case IDs and behavior keys are listed in the saved evidence. `inspect` writes the full single-case execution, verifier output and reduced trace (if failed). `regression` reproduces the selected exact finding; a passing regression means the failure was reproduced, not fixed. `feedback` exports only that reduced case's bounded diagnostic and the selected failure with visible citations. It omits the fresh seed, other workloads, rankings, model prose and raw provider metadata. No revision is requested. Keep the originals, full plan, results, and exports under ignored `out/`; review even the feedback projection before sharing.
+
+### Workloads, metrics and ranking
+
+- **A — historical:** all eight seed-73 challenges, plus the existing 40-case benchmark at each of 0 and 700 ms lookup latency. These are known regressions, not unseen samples. The eight-case suite overlaps the 0 ms benchmark and is not counted as independent evidence.
+- **B — fresh sampled:** 100 materialized cases from the post-freeze seed. Fault groups are stratified, while arrival, processing, acknowledgment, restart and lookup times vary deterministically within the sample. Cases include late, delayed, dropped, duplicate and combined restart/response faults. They were fresh for this frozen proposal, not secret after export or suitable as unseen tests of a future revision.
+- **C — targeted:** deliberate lost-acknowledgment deadline boundaries, reply/timeout/lookup ties, late duplicates, restart during lookup, unsupported lookup, a provider outage and loss of both acknowledgments. These probe assumptions, not their frequency.
+
+All 12 legal behaviors, including the four named references and any equivalent proposal, run once per identical case. Cases are evaluated even for candidates that failed the primary so their faults remain visible. The existing objective scores the suite's primary plus challenges by completion, operations per completion, pooled virtual p95, and policy complexity. Qualification still requires a passing primary and every challenge to pass; ties share rank. The historical benchmark uses its own matching primary for each lookup setting. The table and `metrics` in the JSON count **challenge cases only**; `primary` is separate. An incomplete execution is attempted but marked skipped, with its budget-stop reason, and is excluded from aggregate metric samples. Missing receipts count charged orders with no `TicketIssued`; deadline failures count verifier `Deadline` findings. A late ticket still counts as completion, not as a pass. Provider operations count payment requests and lookup requests. Latency percentiles are pooled virtual ticket latency, not wall time. Deltas are candidate minus each qualifying exhaustive leader; no gap or rank is assigned where no behavior qualifies.
+
+The JSON includes all 12 metric rows per suite, exact results and findings per case, shared rankings, reduced counterexamples, and canonical proposal/workload/results fingerprints. Replay regenerates the materialized cases from the saved seed and suite definitions, reruns all candidates and reduction, and compares the full canonical artifact. Changed scenarios, counts, rankings, source inputs or fingerprints are rejected. This does not authenticate the provider response or prove when a seed was sampled; a different fully recomputed experiment is not distinguishable from a genuine one without an independently retained fingerprint.
+
+### Measurements from the first recorded repair
+
+The local artifact reports `glm-5p3` and proposes order-scoped keys, lookup recovery and a 2× timeout. The replayed primary passed with one charge, one provider operation and one ticket at 1,001 virtual ms. That did not establish challenge qualification. The recorded repair's challenge-only metrics were:
+
+| Suite | Attempted | Passed / failed / skipped | Duplicates / missing receipts / deadlines | Completion | Ops/completed | Virtual p50 / p95 / p99 / worst (ms) | Rank and exhaustive leader |
+| --- | ---: | --- | --- | ---: | ---: | --- | --- |
+| A: seed 73 | 8 | 8 / 0 / 0 | 0 / 0 / 0 | 100% | 1.50 | 1807 / 2000 / 2000 / 2000 | 1, order/lookup/2 |
+| A: benchmark, 0 ms | 40 | 40 / 0 / 0 | 0 / 0 / 0 | 100% | 1.55 | 2000 / 2341 / 2446 / 2446 | 1, order/lookup/2 |
+| A: benchmark, 700 ms | 40 | 19 / 21 / 0 | 0 / 0 / 21 | 100% | 1.55 | 2700 / 3041 / 3146 / 3146 | Unranked; order/retry/1 won |
+| B: fresh | 100 | 51 / 49 / 0 | 0 / 0 / 49 | 100% | 1.73 | 2432 / 4392 / 4573 / 4598 | No qualifier |
+| C: targeted | 15 | 10 / 5 / 0 | 0 / 0 / 3 | 100% | 2.07 | 2200 / 4900 / 4900 / 4900 | No qualifier |
+
+At 700 ms, the AI behavior used 0.20 fewer operations per completion than Stable Idempotency (`order/retry/1`), but passed 21 fewer cases with p95 1,500 ms higher. Stable Idempotency passed the most cases in both fresh (93/100) and targeted (14/15) suites, but neither it nor any other behavior qualified there. It left seven fresh and one targeted charged orders without a receipt. The two targeted AI failures not counted as deadlines were verifier ordering, causality and protocol findings on the unsupported-lookup and first-outage fallback paths. These are measured simulator/verifier findings, not evidence of production defects.
+
+The repair's 2,000 ms timeout leaves only 500 ms for lookup when the acknowledgment is lost. With lookup durations of 0, 100, 499, 500, 501 and 700 ms, the ticket arrived at 2,000, 2,100, 2,499, 2,500, 2,501 and 2,700 ms respectively. The first four passed; the last two violated `Deadline`. A reply exactly at 2,000 ms precedes timeout; a reply at the 2,500 ms lookup timestamp precedes lookup. A restart during the longer lookup moved receipt issuance to 4,900 ms. The minimized counterexample was already one order: in `targeted/5`, the provider commits and loses the first acknowledgment, `E7` times out at 2,000 ms, `E8` requests lookup, `E9` finds the charge at 2,501 ms, and `E10` issues the late ticket cited by `Deadline`.
+
+Fresh seed: `1464122924`. Fresh workload SHA-256: `538991c8856b77f1f38bc8e757452c4c8e50e713973b95b4af1cf63342c641dc`. This was a single finite synthetic sample, not a reliability estimate or proof. A future revision would need separate unseen workloads and the same evaluation rules.

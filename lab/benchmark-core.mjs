@@ -64,16 +64,21 @@ async function runBatches(workloads, policies) {
   return results
 }
 
+export function benchmarkWorkloads(settings, lookupMs) {
+  const primary = fixture('last-ticket', {seed: settings.primarySeed,
+    confirmationMs: settings.confirmationMs, lookupMs})
+  const challengeSets = new Map(settings.challengeSeeds.map(seed => [seed,
+    challengeFixtures(seed, settings.challengeCount)
+      .map(scenario => ({...scenario, provider: {...scenario.provider, lookupMs}}))]))
+  return {primary, challengeSets}
+}
+
 export async function runPolicyBenchmark(input = BENCHMARK_SETTINGS) {
   const settings = normalizeBenchmarkSettings(input)
   const policies = enumeratePolicySpace()
   const output = []
   for (const lookupMs of settings.lookupEnvironments) {
-    const primary = fixture('last-ticket', {seed: settings.primarySeed,
-      confirmationMs: settings.confirmationMs, lookupMs})
-    const challengeSets = new Map(settings.challengeSeeds.map(seed => [seed,
-      challengeFixtures(seed, settings.challengeCount)
-        .map(scenario => ({...scenario, provider: {...scenario.provider, lookupMs}}))]))
+    const {primary, challengeSets} = benchmarkWorkloads(settings, lookupMs)
     const challenges = [...challengeSets.values()].flat()
     const batches = []
     for (let i = 0; i < policies.length; i += settings.batchSize) batches.push(policies.slice(i, i + settings.batchSize))
