@@ -10,6 +10,8 @@ const baseURL = process.env.CASCADE_URL ?? 'http://127.0.0.1:4173/'
 const output = process.env.CASCADE_BROWSER_ARTIFACT_DIR ?
   pathToFileURL(resolve(process.env.CASCADE_BROWSER_ARTIFACT_DIR) + sep) : new URL('../test-results/', import.meta.url)
 await mkdir(output, {recursive: true})
+const phase5a = new URL('phase-5a/', output)
+await mkdir(phase5a, {recursive: true})
 const browser = await chromium.launch({headless: true, args: ['--enable-webgl', '--ignore-gpu-blocklist']})
 const browserVersion = browser.version()
 const context = await browser.newContext({viewport: {width: 1366, height: 768}})
@@ -101,6 +103,7 @@ try {
   await page.setViewportSize({width: 1672, height: 941})
   await page.waitForTimeout(450)
   await shot('10-3d-1672-duplicate.png')
+  await page.screenshot({path: fileURLToPath(new URL('15-simulator.png', phase5a))})
   await page.setViewportSize({width: 1366, height: 768})
 
   await page.locator('#timeline-range').fill('500')
@@ -152,7 +155,7 @@ try {
   await page.waitForTimeout(400)
   await page.locator('.back-to-stage').click()
   await page.locator('.incident-view.theater').waitFor()
-  assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('receipt-button')), true)
+  await page.waitForFunction(() => document.activeElement?.classList.contains('receipt-button'), {timeout: 2_000})
 
   await page.getByRole('button', {name: 'LAB'}).click()
   await page.locator('.incident-view.laboratory').waitFor()
@@ -181,6 +184,7 @@ try {
   assert.equal(await page.locator('#scene-panel canvas').count(), 0)
   await page.waitForTimeout(400)
   await shot('11-2d-fallback.png')
+  await page.screenshot({path: fileURLToPath(new URL('16-svg-fallback.png', phase5a))})
   await page.getByRole('button', {name: 'Use 3D'}).click()
   await page.waitForFunction(() => document.querySelector('#scene-panel')?.dataset.renderer === 'three',
     {timeout: 20_000})
@@ -346,12 +350,20 @@ try {
   assert.ok(mobile.overflow <= 1)
   await page.waitForTimeout(350)
   await shot('07-mobile-light.png')
+  await page.screenshot({path: fileURLToPath(new URL('17-mobile-simulator.png', phase5a))})
   await fullShot('07-mobile-light-full.png')
   await page.getByRole('button', {name: 'Switch to dark theme'}).click()
   await page.waitForTimeout(350)
   await shot('08-mobile-dark.png')
   await fullShot('08-mobile-dark-full.png')
   await page.getByRole('button', {name: 'Switch to light theme'}).click()
+  await page.getByRole('button', {name: 'Use 2D'}).click()
+  await page.waitForFunction(() => document.querySelector('#scene-panel')?.dataset.renderer === 'svg')
+  await page.waitForTimeout(350)
+  await page.screenshot({path: fileURLToPath(new URL('18-mobile-svg-fallback.png', phase5a))})
+  await page.getByRole('button', {name: 'Use 3D'}).click()
+  await page.waitForFunction(() => document.querySelector('#scene-panel')?.dataset.renderer === 'three',
+    {timeout: 20_000})
 
   const measurements = []
   for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768], [1280, 720], [768, 1024], [390, 844], [360, 800]]) {

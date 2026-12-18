@@ -1259,3 +1259,67 @@ details pre,
 @media (max-width: 420px) {
   .repair-tabs button { font-size: 14px; padding-inline: 9px; min-height: 42px; }
 }
+
+/* Phase 5A: compact mobile navigation and readable SVG fallback */
+@media (max-width: 720px) {
+  .site-header { min-height: 46px; }
+  .brand { padding-inline: 10px; gap: 8px; }
+  .brand strong { font-size: 16px; }
+  .brand-mark { width: 27px; height: 21px; }
+  .header-icon { width: 36px; height: 36px; }
+  .primary-nav button { min-height: 36px; padding: 5px 8px; font-size: 12px; }
+  .repair-tabs { padding: 6px 12px 0; gap: 4px; }
+  .repair-tabs button { min-height: 36px; padding: 5px 9px; font-size: 13px; }
+  .incident-view { padding-top: 6px; }
+  .incident-lede h1 { font-size: 36px; }
+  .incident-lede p { font-size: 14px; }
+  .stage-controls button { min-height: 40px; min-width: 40px; }
+  .receipt-button { min-width: 126px; }
+}
+
+@media (max-width: 420px) {
+  .repair-tabs button { font-size: 13px; padding-inline: 8px; min-height: 36px; }
+}
+
+@media (min-width: 721px) {
+  .incident-stage-grid:has(.stage-root[data-renderer="svg"]) {
+    grid-template-columns: minmax(250px, .36fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    height: auto;
+    min-height: 440px;
+    gap: 8px 22px;
+    align-items: start;
+  }
+  .incident-stage-grid:has(.stage-root[data-renderer="svg"]) .incident-lede {
+    grid-column: 1; grid-row: 1; width: auto; max-width: none; padding-top: 18px;
+  }
+  .incident-stage-grid:has(.stage-root[data-renderer="svg"]) .stage-frame {
+    grid-column: 2; grid-row: 1 / 4; align-self: center; min-height: 0;
+  }
+  .incident-stage-grid:has(.stage-root[data-renderer="svg"]) .stage-root { padding-top: 34px; }
+  .incident-stage-grid:has(.stage-root[data-renderer="svg"]) .stage-receipts {
+    position: static; grid-column: 1; grid-row: 3; transform: none; justify-self: start;
+    width: 100%; max-width: none; padding: 4px 0 10px; overflow: visible; flex-wrap: wrap;
+  }
+  .incident-stage-grid:has(.stage-root[data-renderer="svg"]) .incident-outcome {
+    grid-column: 1; grid-row: 2; width: auto; justify-self: stretch; align-self: start;
+    grid-template-columns: 10px 1fr auto; padding: 10px 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .stage-root[data-renderer="svg"] { padding-top: 0; }
+  .stage-frame:has(.stage-root[data-renderer="svg"]) { display: flex; flex-direction: column; height: auto; min-height: 0; gap: 4px; }
+  .stage-frame:has(.stage-root[data-renderer="svg"]) .stage-controls { position: static; order: 0; justify-content: flex-end; }
+  .stage-frame:has(.stage-root[data-renderer="svg"]) .stage-root { order: 1; height: auto; min-height: 0; aspect-ratio: 1000 / 540; }
+  .stage-frame:has(.stage-root[data-renderer="svg"]) .theater-svg { height: 100%; }
+  .stage-root[data-renderer="svg"] .scene-label { font-size: 22px; letter-spacing: 3px; }
+  .stage-root[data-renderer="svg"] .scene-coordinate { font-size: 15px; letter-spacing: .06em; }
+  .stage-root[data-renderer="svg"] .building-title { font-size: 20px; letter-spacing: 1.2px; }
+  .stage-root[data-renderer="svg"] .building-sub,
+  .stage-root[data-renderer="svg"] .door-label { font-size: 14px; }
+  .stage-root[data-renderer="svg"] .route-label { font-size: 12px; letter-spacing: .7px; }
+  .stage-root[data-renderer="svg"] .scene-flag text,
+  .stage-root[data-renderer="svg"] .ticket-stub text { font-size: 12px; }
+  .stage-root[data-renderer="svg"] .seat.hot text { font-size: 10px; }
+}
