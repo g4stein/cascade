@@ -2,7 +2,7 @@ import {randomInt} from 'node:crypto'
 import {canonical, digest, ENGINE_VERSION} from '../simulation/trace.mjs'
 import {freeze} from '../scenarios/schema.mjs'
 import {behaviorKey} from './policy-space.mjs'
-import {challengeReferences, evaluateChallengeSuite, summarizeChallengeRows} from './repair-challenge.mjs'
+import {challengeReferences, evaluateChallengeSuite, compareRepairSlots} from './repair-suite.mjs'
 import {sampledChallengeSuite} from './repair-challenge-workloads.mjs'
 import {readRepairJson} from './repair-json.mjs'
 import {EXPOSED_SEED, ORIGINAL_BEHAVIOR, SELECTED_CASE, readRevisionReport,
@@ -44,28 +44,6 @@ export async function freezeRevisionPlan(context, revision, {drawSeed = freshDra
   return planForSeed(context, revision, seed)
 }
 
-function comparison(result, originalBehavior, revisedBehavior) {
-  const original = result.candidates.find(c => c.behavior === originalBehavior)
-  const revised = result.candidates.find(c => c.behavior === revisedBehavior)
-  const rows = candidate => candidate.cases.length ? candidate.cases : [candidate.primary]
-  const transitions = {fixed: [], newlyBroken: [], unchangedPassing: [], unchangedFailing: [], withSkip: []}
-  const everyBehaviorFails = []
-  const before = rows(original), after = rows(revised)
-  for (const [i, {caseId, status: from}] of before.entries()) {
-    const {status: to} = after[i]
-    if (from === 'skipped' || to === 'skipped') transitions.withSkip.push({caseId, from, to})
-    else if (from === 'pass') transitions[to === 'pass' ? 'unchangedPassing' : 'newlyBroken'].push(caseId)
-    else transitions[to === 'pass' ? 'fixed' : 'unchangedFailing'].push(caseId)
-    if (result.candidates.every(c => rows(c)[i].status === 'fail')) everyBehaviorFails.push(caseId)
-  }
-  const summary = c => ({behavior: c.behavior, metrics: c.cases.length ? c.metrics : summarizeChallengeRows([c.primary]),
-    qualified: c.qualified, rank: c.rank, primary: c.primary.status})
-  return {id: result.id, original: summary(original), revised: summary(revised), transitions, everyBehaviorFails,
-    references: Object.fromEntries(Object.entries(challengeReferences).map(([id, behavior]) =>
-      [id, summary(result.candidates.find(c => c.behavior === behavior))])),
-    exhaustiveLeaders: result.leaders.map(behavior => summary(result.candidates.find(c => c.behavior === behavior)))}
-}
-
 export async function completeRevision(context, revision, plan, env = process.env) {
   requireRevisionReport(revision, context)
   const results = [], paired = []
@@ -77,7 +55,7 @@ export async function completeRevision(context, revision, plan, env = process.en
     for (const suite of expected.suites) {
       const result = await evaluateChallengeSuite(suite)
       results.push(result)
-      paired.push({classification: suite.classification, ...comparison(result, ORIGINAL_BEHAVIOR, revisedBehavior)})
+      paired.push({classification: suite.classification, ...compareRepairSlots(result, ORIGINAL_BEHAVIOR, revisedBehavior)})
     }
     const rows = results.find(s => s.id === 'selected-counterexample').candidates
     const original = rows.find(c => c.behavior === ORIGINAL_BEHAVIOR).cases[0]

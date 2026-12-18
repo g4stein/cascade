@@ -1,7 +1,7 @@
 import {defineConfig} from 'vite'
 
 export function browserBoundary() {
-  const serverOnly = /(?:^|\/)server\/|(?:^|\/)(?:openai|@fireworks-ai)(?:\/|$)|(?:^|:)node:(?:perf_hooks|fs|crypto)(?:\/|$)/u
+  const serverOnly = /(?:^|\/)(?:server|out)\/|(?:^|\/)(?:openai|@fireworks-ai)(?:\/|$)|(?:^|:)node:(?:perf_hooks|fs|crypto)(?:\/|$)/u
   return {
     name: 'cascade-no-inference-in-browser',
     enforce: 'pre',

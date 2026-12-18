@@ -1250,3 +1250,12 @@ details pre,
   .incident-metrics { grid-template-columns: 1fr 1fr; }
   .incident-workspace { grid-template-columns: 1fr; }
 }
+
+.incident-outcome .incident-ai-link { grid-column: 2 / -1; grid-row: auto; font-weight: 650; }
+.repair-tabs { flex-wrap: wrap; }
+@media (max-width: 720px) {
+  .theater .incident-outcome .incident-ai-link { grid-column: 2 / -1; grid-row: auto; }
+}
+@media (max-width: 420px) {
+  .repair-tabs button { font-size: 14px; padding-inline: 9px; min-height: 42px; }
+}

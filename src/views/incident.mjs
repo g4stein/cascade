@@ -4,6 +4,10 @@ import {renderTimeline, syncTimeline} from '../ui/timeline.mjs'
 import {renderInspector} from '../ui/inspector.mjs'
 import {visibleEventCount} from '../../lab/playback.mjs'
 
+const showAIRepair = (scenario, execution, count) =>
+  scenario.id === 'last-ticket' && execution.policy.id === 'fresh' && count === execution.events.length &&
+  execution.events.filter(e => e.type === 'PaymentCommitted').length > 1
+
 const scenarios = [
   ['last-ticket', 'Last Ticket · late acknowledgment'],
   ['healthy', 'Healthy checkout'],
@@ -180,6 +184,7 @@ export function renderIncident({config, scenario, evidence, candidate, execution
         </div>
         <p class="frame-detail" id="stage-status" aria-live="polite">${escapeHtml(frame.detail)}</p>
         <button class="see-why" data-action="inspect-event" data-reveal-inspector="true" data-event-id="${explainId ?? ''}" ${explainId ? '' : 'disabled'}>See why →</button>
+        <a class="see-why incident-ai-link" href="#repair/ai" ${showAIRepair(scenario, execution, visibleEventCount(execution.events, playbackState)) ? '' : 'hidden'}>Follow the AI repair →</a>
         <span class="full-run-badge ${candidate.verdict.status}">Full run · ${escapeHtml(candidate.verdict.status.toUpperCase())}</span>
       </div>
     </div>
@@ -246,6 +251,7 @@ export function syncIncident(root, {execution, candidate, scenario, playbackStat
       const why = outcome.querySelector('.see-why')
       why.dataset.eventId = explainId ?? ''
       why.disabled = !explainId
+      outcome.querySelector('.incident-ai-link').hidden = !showAIRepair(scenario, execution, view.visibleEvents.length)
       const receipts = root.querySelector('#stage-receipts')
       const charges = selectedOrderId ? view.visibleEvents.filter(event => event.type === 'PaymentCommitted') : frame.charges
       const receiptKey = `${charges.at(-1)?.eventId ?? ''}/${charges.length}`

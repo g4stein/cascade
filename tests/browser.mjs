@@ -1,3 +1,4 @@
+import {testAIRepair} from './browser-ai.mjs'
 import {chromium} from 'playwright'
 import {mkdir} from 'node:fs/promises'
 import {fileURLToPath, pathToFileURL} from 'node:url'
@@ -414,6 +415,7 @@ try {
   assert.deepEqual(staleErrors, [])
   await staleContext.close()
 
+  await testAIRepair(browser, baseURL, output)
   assert.deepEqual(errors, [])
   console.log('Browser automation passed: light/dark, routes, drawer, current frame, playback, frontier, report, mobile')
   console.log(`TIME_TO_FIRST_3D_MS=${first3DFrameMs.toFixed(1)}`)

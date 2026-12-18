@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict'
+import {mkdir} from 'node:fs/promises'
+import {fileURLToPath} from 'node:url'
+
+export async function testAIRepair(browser, baseURL, output) {
+  const dir = new URL('phase-4d/', output)
+  await mkdir(dir, {recursive: true})
+  const context = await browser.newContext({viewport: {width: 1672, height: 940}, acceptDownloads: true, reducedMotion: 'reduce'})
+  try {
+    const page = await context.newPage()
+    const errors = []
+    page.on('pageerror', err => errors.push(err.message))
+    // An offline static app may load its own assets, but nothing external.
+    const attemptedExternal = []
+    await page.route('**/*', route => {
+      if (new URL(route.request().url()).origin === new URL(baseURL).origin) return route.continue()
+      attemptedExternal.push(route.request().url())
+      return route.abort()
+    })
+    const ar = page.locator('cascade-ai-repair')
+    const chapter = i => ar.locator(`.ar-chapters [data-chapter="${i}"]`).click()
+    const shot = async (name, fullPage = false) => {
+      await page.evaluate(() => scrollTo(0, 0))
+      await page.screenshot({path: fileURLToPath(new URL(`${name}.png`, dir)), fullPage})
+    }
+    await page.addInitScript(() => localStorage.setItem('cascade-renderer', 'svg'))
+    await page.goto(baseURL)
+    await page.getByRole('button', {name: /PLAY INCIDENT/}).waitFor()
+    assert.equal(await page.getByRole('link', {name: /Follow the AI repair/}).count(), 0)
+    await page.locator('#timeline-range').focus()
+    await page.locator('#timeline-range').press('End')
+    await page.getByRole('link', {name: /Follow the AI repair/}).click()
+    await ar.getByRole('heading', {name: 'One ticket. Two charges.'}).waitFor()
+    assert.match(await ar.locator('.ar-finding').innerText(), /DuplicateCharges.*E4, E10/)
+    await shot('01-desktop-light')
+    await chapter(1)
+    await ar.getByText('Inspect the primary replay').click()
+    assert.match(await ar.locator('.ar-behavior').innerText(), /order\/lookup\/2/)
+    await chapter(2)
+    assert.doesNotMatch(await ar.locator('.ar-timing').innerText(), /2,501|1,501/)
+    await ar.getByRole('button', {name: 'Next event'}).press('Enter')
+    assert.match(await ar.locator('.ar-lane').first().innerText(), /E0 · Run started/)
+    assert.match(await ar.locator('.ar-lane').last().innerText(), /Waiting to start/)
+    await ar.getByRole('button', {name: 'Show result'}).click()
+    assert.match(await ar.locator('.ar-timing').innerText(), /2,000\sms timeout \+ 501\sms lookup = 2,501\sms/)
+    assert.match(await ar.locator('.ar-timing').innerText(), /1,000\sms timeout \+ 501\sms lookup = 1,501\sms/)
+    assert.match(await ar.locator('.ar-boundary').innerText(), /2,501 ms − 2,500 ms = 1 ms/)
+    await shot('02-counterexample')
+    await page.getByRole('button', {name: 'Switch to dark theme'}).click()
+    assert.match(await ar.locator('.ar-boundary').innerText(), /1 ms past/)
+    await shot('03-desktop-dark')
+    await page.getByRole('button', {name: 'Switch to light theme'}).click()
+    await chapter(3)
+    await ar.getByText('Same behavior as Reconciliation.', {exact: true}).waitFor()
+    await chapter(4)
+    await ar.getByRole('heading', {name: 'Case matrix'}).waitFor({timeout: 30_000})
+    assert.equal(await ar.locator('.ar-matrix button').count(), 100)
+    assert.match(await ar.locator('.ar-score').innerText(), /56.*92.*100/s)
+    assert.match(await ar.locator('.ar-metrics').innerText(), /170 → 190 \(\+20\)/)
+    await shot('04-challenge-grid', true)
+    const cell = index => ar.locator(`[data-case="${index}"]`)
+    await cell(0).focus()
+    await page.keyboard.press('ArrowRight')
+    assert.equal(await cell(1).evaluate(el => el === document.activeElement), true)
+    await page.keyboard.press('ArrowDown')
+    assert.equal(await cell(11).evaluate(el => el === document.activeElement), true)
+    await page.keyboard.press('Enter')
+    await ar.getByRole('heading', {name: 'unseen/12'}).waitFor()
+    await ar.getByRole('button', {name: /Every legal behavior failed 3/}).click()
+    assert.equal(await ar.locator('.ar-matrix button:enabled').count(), 3)
+    await ar.locator('.ar-matrix button:enabled').first().click()
+    await ar.locator('.ar-case-outcomes').waitFor()
+    assert.match(await ar.locator('.ar-case-outcomes').innerText(), /Deadline/)
+    await ar.getByText('Revised causal events', {exact: true}).click()
+    await shot('05-selected-failing-case', true)
+    await ar.getByText('Compare all 12 legal behaviors', {exact: true}).click()
+    assert.equal(await ar.locator('tbody tr').count(), 12)
+    assert.match(await ar.locator('tbody').innerText(), /Reconciliation · Revised AI/)
+    await ar.getByLabel('Workload').selectOption('historical-benchmark-700')
+    await ar.locator('tbody tr').first().waitFor()
+    await ar.getByRole('button', {name: 'Verify experiment'}).click()
+    await ar.getByText(/Verified locally · 8 suites matched/).waitFor({timeout: 60_000})
+    const downloadPromise = page.waitForEvent('download')
+    await ar.getByRole('button', {name: 'Export evidence'}).click()
+    const download = await downloadPromise
+    assert.equal(download.suggestedFilename(), 'cascade-repair-demo.json')
+    await download.saveAs(fileURLToPath(new URL('cascade-repair-demo.json', dir)))
+    for (const [width, height] of [[1672, 940], [1366, 768], [1280, 720], [390, 844], [360, 800]]) {
+      await page.setViewportSize({width, height})
+      for (const i of [0, 1, 2, 3, 4]) {
+        await chapter(i)
+        if (i === 2) await ar.getByRole('button', {name: 'Show result'}).click()
+        if (i === 4) await ar.locator('.ar-matrix').waitFor()
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${width}x${height} chapter ${i} overflows`)
+        if (i === 4) assert.ok(await ar.locator('.ar-matrix button').first().evaluate(el => el.offsetWidth >= 24))
+      }
+      if (width === 390) await shot('06-mobile-trial', true)
+      if (width === 360) {
+        await chapter(2)
+        await ar.getByRole('button', {name: 'Play comparison'}).click()
+        assert.match(await ar.locator('.ar-boundary').innerText(), /1 ms past/)
+        await shot('07-mobile-counterexample', true)
+      }
+    }
+    await page.getByRole('button', {name: 'Challenges', exact: true}).click()
+    await ar.waitFor({state: 'detached'})
+    assert.deepEqual(errors, [])
+    assert.deepEqual(attemptedExternal, [])
+    console.log('AI Repair browser checks passed: offline replay, timeline, evidence, keyboard and five viewports')
+  } finally { await context.close() }
+  const touch = await browser.newContext({viewport: {width: 360, height: 800}, isMobile: true, hasTouch: true})
+  try {
+    const page = await touch.newPage()
+    await page.goto(`${baseURL}#repair/ai`)
+    await page.locator('.ar-chapters [data-chapter="4"]').tap()
+    await page.getByRole('button', {name: /Failed both 8/}).tap()
+    await page.locator('.ar-matrix button:enabled').first().tap()
+    await page.locator('.ar-case-outcomes').waitFor()
+    assert.match(await page.locator('.ar-case-outcomes').innerText(), /Deadline/)
+  } finally { await touch.close() }
+}

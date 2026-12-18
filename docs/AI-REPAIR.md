@@ -216,3 +216,32 @@ if ($revision.path) {
 - `evaluate` saves the plan before running the paired evaluation. Calling it again with the same report reuses that plan. To continue from a saved plan, use `node $cli resume @parents $revision.path $savedPlanPath` (or use `$demo.path` for the scripted control). If interrupted while writing the plan itself, a partial file fails closed rather than drawing another seed.
 - Each suite evaluates every legal behavior once per case. Original, revision and reference names share a behavior's execution and rank. Qualification still requires a passing primary and every case passing; ranking uses the existing scoring and tie rules. There is no combined rank across suites. `paired` records the four pass/fail transitions separately from transitions involving skips, and lists cases where all 12 behaviors failed. Metrics separate correctness (duplicate charges, missing receipts and deadlines), completion, provider operations per completion, and pooled virtual p50/p95/p99/worst latency. Except in the standalone primary comparison, paired counts are challenge-only.
 - Revision evidence schema 1 embeds the report and plan and binds the proposal, feedback, parent file bytes, workloads and results. Replay needs the same three original parent files, not credentials or inference. It independently recomputes the simulations and comparisons. Hashes detect inconsistencies, not authenticity or the actual time of sampling. Retain the original report and plan if the sampling history matters. Do not treat the sample as unseen again after inspecting it.
+
+## Phase 4D: Interactive AI Repair
+
+Open **Repair → AI Repair**, or follow the link after the Fresh Key Last Ticket run finishes. Read it in order or jump to any chapter. The two counterexample lanes use one virtual clock and expose exact event IDs; the boundary annotation compares the actual ticket event with the deadline. The 10 × 10 matrix is the materialized unseen trial, not a generated visualization. Filter it, then select a case to replay its two policies and check the causal events against the paired suite rows. The exhaustive comparison includes all 12 deduplicated legal behaviors and each workload separately. The Reconciliation reference and the revision occupy one behavior slot.
+
+### What the public exhibit establishes
+
+- **Recorded inference:** the first proposal and subsequent revision are from two previously recorded provider responses, not the scripted Phase 4C control. Only reviewed diagnosis and assumption excerpts, event citations, behavior keys, and provider-reported labels are carried forward. No identity, routing, or sampling date is authenticated by the export or replay.
+- **Simulated execution:** the recorded source incident and selected counterexample were replayed before publication. On the unseen trial the first repair passed 56/100 cases and the revision passed 92/100. It fixed 36 and newly broke none, but eight deadline failures remained. Provider operations rose from 170 to 190 while virtual p95 dropped from 4,000 to 2,820 ms. Neither strictly qualified. Three cases failed under every legal behavior. These are finite synthetic results, not predictions of production reliability, wall-clock measurements, monetary costs, or evidence of a novel algorithm.
+- **Independent replay:** the trial recomputes its suite before rendering the matrix. **Verify experiment** checks the package and opening traces, then reruns all eight suites and checks each canonical suite-result hash. Result hashes cover per-case outcomes, trace and scheduler digests, findings, metrics, qualification, and ranks. The historical regressions, exposed workloads, and post-freeze unseen workloads are distinct; the selected counterexample also appears in the targeted suite and is not additional independent evidence. The unseen suite still has an exposed primary gate.
+
+### From a clean clone or an evidence download
+
+```powershell
+node lab/replay-repair-demo.mjs                           # uses the checked-in public package
+node lab/replay-repair-demo.mjs './cascade-repair-demo.json' # uses a browser export
+```
+
+No dependencies, credentials, network calls, or private evidence are needed for the Node replay. Serve the built browser app locally for offline interaction. Replay uses saved scenarios with their exact timing, faults and limits; it never draws a replacement workload. The package SHA-256 covers all public fields except itself. Evidence is not signed: internal consistency is not authenticity, and an entirely replaced, consistently recomputed package needs a separately retained fingerprint for detection.
+
+### Maintainer export from the reviewed private chain
+
+Run the following only where the five original ignored artifacts are available, in this order. Use a new output filename so the reviewed package and the originals cannot be overwritten. Do not copy the inputs to a public directory.
+
+```powershell
+node server/export/repair-demo.mjs $generation $primaryEvaluation $challengeEvaluation $revisionReport $revisionEvaluation './out/repair-demo-review.json'
+```
+
+The exporter pins the reviewed input bytes, replays the parent chain, revalidates the separate revision report against the nested report, checks the expected private revision results fingerprint, and replays the public projection before writing canonical JSON. Repeat export and compare bytes to `src/data/repair-demo.json`. The scenario field allowlist includes only synthetic simulation inputs; the exporter does not forward provider payloads, headers, account or billing data, private paths, proposal envelopes or private reports. Review any new source files and any change to the reviewed content pins before publishing. This phase made no live inference requests or paid operations.

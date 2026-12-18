@@ -86,7 +86,7 @@ function primaryActionLabel() {
 
 function routeForView(view) {
   if (view === 'incident' || view === 'simulate') return '#simulate'
-  if (view === 'futures' || view === 'challenges') return `#repair/${view}`
+  if (['futures', 'challenges', 'ai'].includes(view)) return `#repair/${view}`
   if (view === 'frontier' || view === 'compare') return '#compare'
   return '#report'
 }
@@ -98,19 +98,20 @@ function applyHash() {
   else if (route === 'report') state.view = 'evidence'
   else if (route === 'repair/futures') { state.view = 'futures'; state.repairTab = 'futures' }
   else if (route === 'repair/challenges') { state.view = 'challenges'; state.repairTab = 'challenges' }
+  else if (route === 'repair/ai') { state.view = 'ai'; state.repairTab = 'ai' }
   else if (route === 'futures') { state.view = 'futures'; state.repairTab = 'futures' }
   else if (route === 'challenges') { state.view = 'challenges'; state.repairTab = 'challenges' }
   else if (route === 'frontier') state.view = 'frontier'
   else if (route === 'evidence') state.view = 'evidence'
   else return false
-  if (state.view === 'futures' || state.view === 'challenges') state.repairTab = state.view
+  if (['futures', 'challenges', 'ai'].includes(state.view)) state.repairTab = state.view
   if (state.view !== 'incident') state.mode = 'laboratory'
   return true
 }
 
 function navigate(route) {
   if (route === 'repair') route = state.repairTab
-  if (route === 'repair/futures' || route === 'repair/challenges') {
+  if (['repair/futures', 'repair/challenges', 'repair/ai'].includes(route)) {
     state.repairTab = route.split('/')[1]
     const next = `#${route}`
     if (location.hash === next) {
@@ -375,7 +376,8 @@ function setPlaybackAction(action, target) {
 function headerMarkup() {
   const scenario = state.scenario ?? {id: state.config.scenario, seed: state.config.seed}
   const clock = state.playbackState ? Math.round(state.playbackState.virtualMs) : 0
-  const repairActive = state.view === 'futures' || state.view === 'challenges'
+  const exhibit = state.view === 'ai'
+  const repairActive = ['futures', 'challenges', 'ai'].includes(state.view)
   const active = route => route === 'simulate' ? state.view === 'incident' :
     route === 'repair' ? repairActive : route === 'compare' ? state.view === 'frontier' : state.view === 'evidence'
   return `<header class="site-header">
@@ -383,8 +385,9 @@ function headerMarkup() {
       <svg class="brand-mark" viewBox="0 0 44 32" aria-hidden="true"><path d="M2 4h33l7 8-7 7H2z"></path><path d="M2 19h26l7 7H2z"></path><path d="M29 4l6 7-6 6"></path></svg>
       <span><strong>CASCADE</strong></span>
     </a>
-    <div class="experiment-id"><span>EXPERIMENT</span><strong class="mono">${escapeHtml(scenario.id)}</strong><small class="mono">SEED ${scenario.seed}</small></div>
-    <div class="header-clock"><span>VIRTUAL</span><strong class="mono" data-live-clock>${fmtMs(clock)}</strong></div>
+    ${exhibit ? '<div class="experiment-id"><span>EXPERIMENT</span><strong class="mono">Repair trial</strong><small class="mono">RECORDED</small></div><div class="header-clock"><span>EXECUTION</span><strong class="mono">Virtual time</strong></div>' :
+      `<div class="experiment-id"><span>EXPERIMENT</span><strong class="mono">${escapeHtml(scenario.id)}</strong><small class="mono">SEED ${scenario.seed}</small></div>
+      <div class="header-clock"><span>VIRTUAL</span><strong class="mono" data-live-clock>${fmtMs(clock)}</strong></div>`}
     <nav class="primary-nav" aria-label="Primary">
       ${[
         ['simulate', 'Simulate'],
@@ -394,15 +397,15 @@ function headerMarkup() {
       ].map(([route, label]) => `<button data-action="select-route" data-route="${route}" class="${active(route) ? 'active' : ''}" ${!state.evidence && route !== 'simulate' ? 'disabled' : ''}>${label}</button>`).join('')}
     </nav>
     <div class="header-actions">
-      <div class="mode-toggle" role="group" aria-label="Presentation mode">
+      ${exhibit ? '' : `<div class="mode-toggle" role="group" aria-label="Presentation mode">
         <button data-action="set-mode" data-mode="theater" class="${state.mode === 'theater' ? 'active' : ''}">THEATER</button>
         <button data-action="set-mode" data-mode="laboratory" class="${state.mode === 'laboratory' ? 'active' : ''}">LAB</button>
-      </div>
-      ${state.loading || state.challengeLoading || state.frontier.loading ? '<span class="working"><i></i>EXECUTING</span>' : ''}
+      </div>`}
+      ${!exhibit && (state.loading || state.challengeLoading || state.frontier.loading) ? '<span class="working"><i></i>EXECUTING</span>' : ''}
       <button class="header-icon" data-action="toggle-theme" aria-label="Switch to ${state.theme === 'light' ? 'dark' : 'light'} theme" aria-pressed="${state.theme === 'dark'}">
         ${state.theme === 'light' ? '◐' : '☀'}</button>
-      <button class="header-icon" data-action="open-drawer" aria-label="Open experiment settings" aria-haspopup="dialog">⚙</button>
-      <button class="reset-button" data-action="reset" aria-label="Reset experiment">RESET</button>
+      ${exhibit ? '' : `<button class="header-icon" data-action="open-drawer" aria-label="Open experiment settings" aria-haspopup="dialog">⚙</button>
+      <button class="reset-button" data-action="reset" aria-label="Reset experiment">RESET</button>`}
     </div>
   </header>`
 }
@@ -430,7 +433,9 @@ function renderBody() {
   const repairTabs = `<div class="repair-tabs" aria-label="Repair tools">
     <button data-action="select-route" data-route="repair/futures" class="${state.view === 'futures' ? 'active' : ''}">Policy comparison</button>
     <button data-action="select-route" data-route="repair/challenges" class="${state.view === 'challenges' ? 'active' : ''}">Challenges</button>
+    <button data-action="select-route" data-route="repair/ai" class="${state.view === 'ai' ? 'active' : ''}">AI Repair</button>
   </div>`
+  if (state.view === 'ai') return `${repairTabs}<cascade-ai-repair><p role="status">Opening the repair exhibit…</p></cascade-ai-repair>`
   if (state.view === 'futures') {
     return `${repairTabs}${renderFutures({evidence: state.evidence, scenario: state.scenario,
       playbackState: state.playbackState, selectedPolicy: state.selectedPolicy,
@@ -482,7 +487,15 @@ function render() {
     newStage.closest('.incident-stage-grid').style.setProperty('--receipt-anchor', anchor)
     newStage.replaceWith(oldStage)
   }
+  const oldRepair = root.querySelector('cascade-ai-repair')
+  const newRepair = template.content.querySelector('cascade-ai-repair')
+  if (oldRepair && newRepair) newRepair.replaceWith(oldRepair)
   root.replaceChildren(template.content)
+  if (newRepair && !oldRepair) {
+    import('./views/ai-repair.mjs').catch(() => {
+      newRepair.textContent = 'Could not open AI Repair. Reload to try again.'
+    })
+  }
   mountStage()
 }
 

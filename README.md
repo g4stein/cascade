@@ -25,7 +25,7 @@ The static output is `dist/`. No API keys, account login or Nexus authentication
 ## Four grouped workspaces
 
 1. **Simulate** — run real scenarios, change confirmation/timeout/lookup latency, trigger lost acknowledgments and worker restarts, inspect receipts and causal event chains, rewind and step through virtual time.
-2. **Repair** — synchronized policy futures plus challenge tournaments with actual verifier findings, rankings and elimination reasons.
+2. **Repair** — synchronized policy futures, challenge tournaments, and an interactive AI Repair exhibit with a recorded before/after experiment and independent local replay.
 3. **Compare** — evaluate all twelve bounded policy behaviors against identical primary and challenge workloads, inspect the discrete Pareto frontier, switch among operational, customer-experience and latency-budget objectives, and compare 0 ms, 700 ms or custom lookup environments.
 4. **Report** — inspect scenario contracts, policy configurations, experiment fingerprints, trace and scheduler-evidence digests, invariant failures, counterexamples and measured virtual metrics. Export full evidence, comparison JSON and regression tests; import supported evidence for verified replay.
 
@@ -113,6 +113,8 @@ Phase 4B adds a server-side Fireworks inference adapter, disabled by default. Ru
 Phase 4B.2 adds an offline evaluator for previously recorded repairs. It compares the frozen proposal with all 12 legal behaviors on historical regressions, 100 fresh sampled challenges and targeted timing cases. The recorded repair passed the primary incident but did not qualify on the fresh or targeted suite. See [AI Repair](docs/AI-REPAIR.md#phase-4b2-offline-challenge-evaluation) for measured results and replay commands.
 
 Phase 4C adds a CLI-only revision of that recorded repair from its verified `targeted/5` deadline failure. The original and revised behaviors share the same cases and ranking rules as the four references and the complete 12-behavior baseline. The evaluator keeps previously exposed cases separate from 100 cases sampled after the revision is frozen. See [Phase 4C](docs/AI-REPAIR.md#phase-4c-counterexample-guided-revision) for the offline demo, replay, and optional one-request live workflow. No live revision was run during development.
+
+Phase 4D opens the recorded experiment in **Repair → AI Repair**, also linked from the completed Fresh Key Last Ticket failure. Step the two recoveries on one clock, inspect the unseen case matrix, and choose **Verify experiment** to rerun the saved workloads in a browser worker. No private files, credentials, or model calls are needed. The exhibit export can be checked with `node lab/replay-repair-demo.mjs "./cascade-repair-demo.json"`. See [public evidence provenance and reproduction](docs/AI-REPAIR.md#phase-4d-interactive-ai-repair).
 
 The Frontier workspace uses the same worker benchmark infrastructure. It does not reimplement the engine in the visual layer.
 
