@@ -42,6 +42,8 @@ The Theater stage lazily loads a procedural Three.js miniature for supported sin
 
 ## Tests and browser validation
 
+For checkout developers, the **[Developer Checkout Harness](docs/DEVELOPER-CHECKOUT.md)** runs your own trusted local JavaScript checkout against a simulated provider, finds timing regressions, and exports executable Node tests. It is independent of the browser and the built-in policy comparisons.
+
 ```powershell
 node --test
 npx playwright install chromium
