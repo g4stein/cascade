@@ -32,6 +32,14 @@ The sweep checks each sampled integer latency from `--from` to `--to` at `--step
 
 The conventional tests use a fake gateway whose callbacks represent outcomes; the successful retry test does not model a **committed** first attempt with an acknowledgment still in flight. At 1,001 ms the example can issue a legitimate receipt for the first charge, then incur a second charge when the in-flight retry commits. A single successful response and one receipt are not sufficient to detect that defect. The corrected implementation changes only the idempotency key scope. Neither implementation imports CASCADE policies, verifier logic, or fixtures.
 
+## Use in your CI
+
+1. Keep a reviewed version of CASCADE alongside your checkout code (for example, check out the two repositories at pinned revisions). Implement a trusted local adapter around the logic you want to test and keep ordinary unit tests too.
+2. From the CASCADE directory, add `node server/checkout/cli.mjs check ../your-app/checkout-adapter.mjs` as a blocking CI step. Adjust the path for your layout. The harness itself needs only Node. Require exit `0` for a production-candidate adapter; `1` is a business violation and `2` is invalid execution. If you also keep a negative control, require exit `1` **and** check the `--json` report for completion, exact cases and expected findings. Do not treat all nonzero exits as expected.
+3. Use `sweep --save` and `export` as shown above to freeze new failures. Check in reviewed regression tests with their runner/module paths intact (or regenerate them using the same frozen input). Run a generated file explicitly with `node --test path/to/checkout.regression.mjs`. To check a different adapter with the identical regression, set `CASCADE_CHECKOUT_MODULE` for that invocation. If you retain a defective control, verify the test assertion itself, not just its nonzero exit.
+
+CASCADE's [GitHub Actions workflow](../.github/workflows/ci.yml) calls `node scripts/check-checkout-ci.mjs` from the repository root. This dependency-free reference check requires all seven corrected cases to pass, checks the defective case IDs and findings, verifies both timing sweeps, replays the first failing sample, and checks the exported test's structured failure and pass results. It writes fresh files under ignored `out/checkout-ci-*`, never overwrites a frozen case, and needs no credentials.
+
 ## Adapter v1
 
 Give `check`, `sweep` or `replay` the path to your own ESM file. Wrap your existing business logic around the following dependency interface; do not import CASCADE internals into that module. The same contract is used by the example:
